@@ -7,10 +7,14 @@ import {
   Crosshair,
   DollarSign,
   Gamepad2,
+  ImagePlus,
   LayoutDashboard,
   ShieldAlert,
   Wallet,
 } from 'lucide-react'
+
+import HeroTab from './HeroTab'
+
 import Link from 'next/link'
 import OrdersTab from './OrdersTab'
 import GamesTab from './GamesTab'
@@ -19,7 +23,9 @@ import WalletTab from './WalletTab'
 import MaintenanceToggle from '@/components/MaintenanceToggle'
 
 export default function AdminDashboard() {
-  const [activeTab, setActiveTab] = useState<'orders' | 'games' | 'pricing' | 'wallet'>('wallet')
+  const [activeTab, setActiveTab] = useState<'orders' | 'games' | 'pricing' | 'wallet' | 'hero'>(
+    'wallet'
+  )
 
   const [orders, setOrders] = useState<any[]>([])
   const [loading, setLoading] = useState(true)
@@ -170,6 +176,7 @@ export default function AdminDashboard() {
     { id: 'orders' as const, label: 'Saldo', Icon: LayoutDashboard },
     { id: 'games' as const, label: 'Juegos', Icon: Gamepad2 },
     { id: 'pricing' as const, label: 'Precios', Icon: DollarSign },
+    { id: 'hero' as const, label: 'Hero', Icon: ImagePlus },
   ]
 
   return (
@@ -288,6 +295,8 @@ export default function AdminDashboard() {
         )}
 
         {activeTab === 'wallet' && <WalletTab />}
+
+        {activeTab === 'hero' && <HeroTab />}
       </div>
     </div>
   )
