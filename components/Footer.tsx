@@ -106,18 +106,6 @@ export default function Footer() {
           © {new Date().getFullYear()} IM SHOP // TODOS LOS DERECHOS RESERVADOS.
         </p>
 
-        <p className="text-zinc-500 text-[10px] font-black uppercase tracking-[0.22em] text-center">
-          Desarrollado por{' '}
-          <a
-            href="https://killadigital.com"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="text-zinc-300 hover:text-primary transition-colors underline decoration-[#ff2a1f] underline-offset-4"
-          >
-            Killa Digital
-          </a>
-        </p>
-
         <div className="flex items-center gap-2 text-[#00e5ff] text-[10px] font-black uppercase tracking-[0.2em] bg-[#110f16] px-4 py-1.5 -skew-x-12 border-2 border-[#00e5ff] shadow-[3px_3px_0px_#ff2a1f]">
           <span className="skew-x-12 flex items-center gap-2">
             <Zap className="w-3.5 h-3.5 fill-[#00e5ff]" /> LIMA, PE
