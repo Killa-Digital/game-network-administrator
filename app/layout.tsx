@@ -112,7 +112,7 @@ export default async function RootLayout({
           <p className="text-zinc-600 text-[10px] font-bold uppercase tracking-[0.22em]">
             Desarrollado por{' '}
             <a
-              href="https://killadigital.com"
+              href="https://killa.digital"
               target="_blank"
               rel="noopener noreferrer"
               className="text-zinc-400 hover:text-yellow-400 transition-colors"
