@@ -2,6 +2,7 @@
 import { usePathname } from 'next/navigation'
 import Header from '@/components/Header'
 import Footer from '@/components/Footer'
+import ChristmasDecor from '@/components/ChristmasDecor'
 
 export default function LayoutWrapper({ children }: { children: React.ReactNode }) {
   const pathname = usePathname()
@@ -14,6 +15,7 @@ export default function LayoutWrapper({ children }: { children: React.ReactNode 
 
   return (
     <>
+      {!isAuth && <ChristmasDecor />}
       {!isAuth && <Header />}
       <main className="flex-1 flex flex-col">{children}</main>
       {!isAuth && <Footer />}
