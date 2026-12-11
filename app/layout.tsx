@@ -34,10 +34,7 @@ export const metadata: Metadata = {
   icons: { icon: '/favicon.svg' },
 }
 
-const ADMIN_EMAILS = [
-  'chaos40021@gmail.com',
-  'mckenzey17@gmail.com',
-]
+const ADMIN_EMAILS = ['chaos40021@gmail.com', 'mckenzey17@gmail.com']
 
 export default async function RootLayout({
   children,
@@ -110,6 +107,20 @@ export default async function RootLayout({
         {showMaintenanceScreen ? <Maintenance /> : <LayoutWrapper>{children}</LayoutWrapper>}
 
         {!showMaintenanceScreen && <FamiliaImShop />}
+
+        <footer className="w-full bg-[#050505] border-t border-white/5 py-3 px-4 text-center mt-auto">
+          <p className="text-zinc-600 text-[10px] font-bold uppercase tracking-[0.22em]">
+            Desarrollado por{' '}
+            <a
+              href="https://killadigital.com"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-zinc-400 hover:text-yellow-400 transition-colors"
+            >
+              Killa Digital
+            </a>
+          </p>
+        </footer>
 
         <a
           href="https://wa.me/51936667063"
