@@ -303,7 +303,7 @@ export default function PackageCatalog({
             </p>
           </div>
         ) : (
-          <div className="h-full max-h-[520px] overflow-y-auto p-1 pr-1.5 custom-scrollbar">
+          <div className="p-1">
             {/* VISTA DIAMANTES: Horizontales en columna en móvil, cuadradas 3 cols en desktop */}
             {activeTab === 'diamonds' && (
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4 pb-4">
