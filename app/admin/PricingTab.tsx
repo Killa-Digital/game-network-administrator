@@ -168,7 +168,7 @@ export default function PricingTab({
         <div className="absolute top-0 right-0 w-3 h-3 bg-[#00e5ff] z-10" />
         {loadingConfig ? (
           <p className="text-primary text-xs font-black uppercase tracking-[0.3em] animate-pulse text-center py-20">
-            Conectando con Codestore...
+            Conectando con Hexzdistribution...
           </p>
         ) : (
           <>
@@ -185,7 +185,7 @@ export default function PricingTab({
                       <AlertTriangle className="w-10 h-10 text-[#ff2a1f] skew-x-6" />
                     </div>
                     <p className="text-zinc-300 text-sm font-bold">
-                      No se encontró el catálogo en Codestore.
+                      No se encontró el catálogo en Hexzdistribution.
                     </p>
                   </div>
                 )
