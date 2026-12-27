@@ -12,9 +12,11 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Faltan datos' }, { status: 400 })
     }
 
+    const adminEmail = process.env.ADMIN_NOTIFICATION_EMAIL
+
     await resend.emails.send({
       from: 'pagos@mail.imshop.games',
-      to: 'mckenzey17@gmail.com',
+      to: adminEmail,
       subject: `IMSHOP | 💰 Nueva Recarga por Aprobar - S/ ${amount}`,
       html: `
         <div style="font-family: Arial, sans-serif; padding: 40px 20px; background-color: #070609; color: #ffffff; max-width: 600px; margin: 0 auto; border: 1px solid #1f1a29;">

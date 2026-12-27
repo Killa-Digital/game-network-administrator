@@ -175,7 +175,9 @@ export default function PricingTab({
             {games.map((game) => {
               if (game.slug !== selectedGameTab) return null
 
-              const catalogData = rawCatalog.find((c) => c.packageName === game.codestore_match)
+              const catalogData = rawCatalog.find(
+                (c) => c.family_id === game.hexz_family_id && c.region === game.hexz_region
+              )
               if (!catalogData)
                 return (
                   <div key={game.slug} className="p-10 text-center">
@@ -242,7 +244,7 @@ export default function PricingTab({
                           </thead>
                           <tbody className="divide-y divide-white/10">
                             {catalogData.products.map((product: any) => {
-                              const code = `${getCodeType(product.name)}___${product.productId}___${product.sku}`
+                              const code = `${getCodeType(product.name)}___${product.product_id}___${product.sku}`
                               const config = productConfigs[code] || {
                                 price_pen: 0,
                                 is_active: true,
@@ -260,7 +262,7 @@ export default function PricingTab({
                                   </td>
                                   <td className="py-4 text-center">
                                     <span className="bg-black/50 border border-white/10 text-zinc-300 px-3 py-1.5 text-[10px] font-mono">
-                                      ${product.price.toFixed(2)} USD
+                                      {Number(product.price).toFixed(4)} USD
                                     </span>
                                   </td>
                                   <td className="py-4">
@@ -293,7 +295,7 @@ export default function PricingTab({
                                         )}
                                       </button>
                                       <button
-                                        onClick={() => handleSavePrice(code, game.slug)}
+                                        onClick={() => handleSavePrice(code, game.slug, product)}
                                         className="bg-primary hover:bg-[#ffc42e] text-black border-2 border-black px-4 py-2 text-[10px] font-black uppercase tracking-widest cursor-pointer shadow-[3px_3px_0px_#ff2a1f] hover:translate-x-0.5 hover:translate-y-0.5 hover:shadow-[1px_1px_0px_#ff2a1f] transition-all"
                                       >
                                         Guardar
@@ -405,7 +407,7 @@ export default function PricingTab({
                                             {catalogData.products.map((p: any) => (
                                               <option
                                                 key={p.sku}
-                                                value={`${getCodeType(p.name)}___${p.productId}___${p.sku}`}
+                                                value={`${getCodeType(p.name)}___${p.product_id}___${p.sku}`}
                                               >
                                                 {p.name}
                                               </option>
@@ -623,9 +625,9 @@ export default function PricingTab({
                                 {catalogData.products.map((p: any) => (
                                   <option
                                     key={p.sku}
-                                    value={`${getCodeType(p.name)}___${p.productId}___${p.sku}`}
+                                    value={`${getCodeType(p.name)}___${p.product_id}___${p.sku}`}
                                   >
-                                    {p.name} (${p.price} USD)
+                                    {p.name} (${Number(p.price).toFixed(4)} USD)
                                   </option>
                                 ))}
                               </select>

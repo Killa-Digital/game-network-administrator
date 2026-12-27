@@ -48,6 +48,10 @@ export default function OrdersTab({
     return matchesSearch && matchesStatus
   })
 
+  const isFailedOrAlert = (o: any) =>
+    ['failed', 'failed_injection', 'partially_completed', 'cancelled'].includes(o.status) ||
+    Boolean(o.action_required)
+
   // Función para aprobar / marcar como completada una orden manual
   const handleCompleteOrder = async (orderId: string) => {
     setUpdatingId(orderId)
@@ -64,6 +68,25 @@ export default function OrdersTab({
       }
     } catch (err: any) {
       alert('Error de conexión al completar la orden')
+    } finally {
+      setUpdatingId(null)
+    }
+  }
+
+  const handleRetryHexz = async (orderId: string) => {
+    setUpdatingId(orderId)
+    try {
+      const res = await fetch('/api/admin/orders/retry', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ orderId }),
+      })
+      const data = await res.json()
+      if (!data.success) alert(data.error || 'No se pudo reintentar')
+      else {
+        alert('Reintento enviado correctamente a Hexz')
+        fetchOrders()
+      }
     } finally {
       setUpdatingId(null)
     }
@@ -201,6 +224,32 @@ export default function OrdersTab({
                       </button>
                     </div>
                   )}
+                  {order.action_required?.reason === 'mailbox_full' && (
+                    <div className="flex flex-col items-start gap-2">
+                      <span className="text-[#ffb703] bg-[#ffb703]/10 border border-[#ffb703] px-2 py-1 text-[10px] font-black uppercase tracking-widest">
+                        Buzón Lleno
+                      </span>
+                      <button
+                        onClick={() => handleRetryHexz(order.id)}
+                        disabled={updatingId === order.id}
+                        className="bg-[#ffb703] hover:bg-white text-black font-black text-[9px] uppercase tracking-widest px-2.5 py-1.5 border border-black cursor-pointer"
+                      >
+                        Reintentar entrega
+                      </button>
+                    </div>
+                  )}
+
+                  {order.waiting_for_stock && !order.action_required && (
+                    <span className="text-[#00e5ff] bg-[#00e5ff]/10 border border-[#00e5ff]/40 px-2 py-1 text-[10px] font-black uppercase tracking-widest">
+                      En Cola (Stock)
+                    </span>
+                  )}
+
+                  {order.is_delayed && (
+                    <span className="text-[#ffb703] text-[9px] font-mono block mt-1">
+                      ⏳ Demora en proveedor
+                    </span>
+                  )}
                 </td>
                 <td className="p-4 align-top">
                   <p className="text-xs font-black text-white mb-1">
@@ -209,6 +258,15 @@ export default function OrdersTab({
                   <p className="text-[10px] text-zinc-500 font-mono">
                     ID: {order.id.split('-')[0]}
                   </p>
+                  {order.reference_code && (
+                    <p className="text-[10px] text-[#00e5ff] font-mono">{order.reference_code}</p>
+                  )}
+                  {(order.delivered_quantity > 0 || order.remaining_quantity > 0) && (
+                    <p className="text-[10px] text-zinc-400 font-mono">
+                      Entregado: {order.delivered_quantity}/
+                      {order.delivered_quantity + order.remaining_quantity}
+                    </p>
+                  )}
                 </td>
                 <td className="p-4 align-top">
                   <p className="text-xs font-bold text-white">

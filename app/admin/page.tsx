@@ -89,26 +89,27 @@ export default function AdminDashboard() {
     setGames(newGames)
   }
 
-  const handleCatalogSelect = (index: number, packageName: string) => {
+  const handleCatalogSelect = (index: number, groupKey: string) => {
     const newGames = [...games]
-    const catalogItem = rawCatalog.find((c) => c.packageName === packageName)
-
-    newGames[index].codestore_match = packageName
+    const catalogItem = rawCatalog.find((c) => c.key === groupKey)
 
     if (catalogItem) {
+      newGames[index].hexz_family_id = catalogItem.family_id
+      newGames[index].hexz_region = catalogItem.region
+      newGames[index].codestore_match = catalogItem.packageName
+      newGames[index].target_schema = catalogItem.target_schema || []
+
       if (!newGames[index].name) {
-        newGames[index].name = catalogItem.packageName
-          .replace(/\s*\(.*?\)\s*/g, '')
-          .trim()
-          .toUpperCase()
+        newGames[index].name = `${catalogItem.family_name} ${catalogItem.region}`.toUpperCase()
       }
       if (!newGames[index].slug) {
-        newGames[index].slug =
-          catalogItem.slug ||
-          catalogItem.packageName
-            .toLowerCase()
-            .replace(/[^a-z0-9]+/g, '-')
-            .replace(/(^-|-$)+/g, '')
+        newGames[index].slug = `${catalogItem.family_id}-${catalogItem.region}`
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, '-')
+          .replace(/(^-|-$)+/g, '')
+      }
+      if (!newGames[index].image_url && catalogItem.logo_url) {
+        newGames[index].image_url = catalogItem.logo_url
       }
     }
     setGames(newGames)
@@ -122,14 +123,18 @@ export default function AdminDashboard() {
   }
 
   const saveGame = async (game: any) => {
-    if (!game.slug || !game.codestore_match)
-      return alert('El Slug y el Juego del Proveedor son obligatorios.')
+    if (!game.slug || !game.hexz_family_id) {
+      return alert('El Slug y el Juego de Hexz son obligatorios.')
+    }
     const { error } = await supabase.from('games_config').upsert({
       slug: game.slug,
       name: game.name,
       publisher: game.publisher,
       image_url: game.image_url,
-      codestore_match: game.codestore_match,
+      codestore_match: game.codestore_match || `${game.hexz_family_id} (${game.hexz_region || ''})`,
+      hexz_family_id: game.hexz_family_id,
+      hexz_region: game.hexz_region,
+      target_schema: game.target_schema || [],
       is_active: game.is_active,
     })
     if (error) alert('Error: ' + error.message)
@@ -143,18 +148,30 @@ export default function AdminDashboard() {
     }))
   }
 
-  const savePriceConfig = async (code: string, gameSlug: string) => {
+  const savePriceConfig = async (code: string, gameSlug: string, hexzProduct?: any) => {
     const conf = productConfigs[code]
     const { error } = await supabase.from('product_config').upsert(
       {
         product_code: code,
-        price_pen: Number(conf.price_pen) || 0,
-        is_active: conf.is_active ?? true,
+        price_pen: Number(conf?.price_pen) || 0,
+        is_active: conf?.is_active ?? true,
         game_slug: gameSlug,
+        ...(hexzProduct
+          ? {
+              hexz_product_id: hexzProduct.product_id,
+              hexz_sku: hexzProduct.sku,
+              hexz_section: hexzProduct.section,
+              cost_usd: Number(hexzProduct.price),
+              in_stock: hexzProduct.in_stock,
+              available_stock: hexzProduct.available_stock,
+              stock_by_region: hexzProduct.stock_by_region,
+              target_schema: hexzProduct.target_schema,
+              confirmations: hexzProduct.confirmations || null,
+              price_updated_at: hexzProduct.price_updated_at || new Date().toISOString(),
+            }
+          : {}),
       },
-      {
-        onConflict: 'product_code',
-      }
+      { onConflict: 'product_code' }
     )
     if (error) alert('Error al guardar: ' + error.message)
     else alert('Precio actualizado en la tienda')

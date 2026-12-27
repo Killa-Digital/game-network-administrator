@@ -82,14 +82,14 @@ export default function GamesTab({
                   <LinkIcon className="w-3 h-3" /> 1. Vincular con catálogo de proveedor
                 </label>
                 <select
-                  value={game.codestore_match || ''}
+                  value={game.hexz_family_id ? `${game.hexz_family_id}::${game.hexz_region}` : ''}
                   onChange={(e) => handleCatalogSelect(index, e.target.value)}
                   className="w-full bg-[#070609] border-2 border-white/15 px-3 py-3 text-sm font-bold text-white outline-none focus:border-primary cursor-pointer"
                 >
-                  <option value="">-- Selecciona un juego de Codestore --</option>
+                  <option value="">-- Selecciona un juego de Hexz Distribution --</option>
                   {rawCatalog.map((c) => (
-                    <option key={c.packageName} value={c.packageName}>
-                      {c.packageName}
+                    <option key={c.key} value={c.key}>
+                      {c.packageName} ({c.products.length} opciones)
                     </option>
                   ))}
                 </select>

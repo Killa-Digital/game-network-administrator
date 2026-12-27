@@ -7,7 +7,6 @@ import {
   Flame,
   Gem,
   Loader2,
-  Lock,
   Package,
   Puzzle,
   ShieldCheck,
@@ -19,27 +18,75 @@ interface PackageData {
   code: string
   name: string
   price: number
+  section?: string
+  inStock?: boolean
+  availableStock?: number | null
+  stockByRegion?: Record<string, { available_stock: number; in_stock: boolean } | null> | null
+  confirmations?: Array<{
+    key: string
+    required: boolean
+    title: Record<string, string>
+    steps: Record<string, string[]>
+    label: Record<string, string>
+  }> | null
 }
 
 interface PackageCatalogProps {
   packages: PackageData[]
   loadingPackages: boolean
   onRequestCheckout: () => void
+  onRequireValidation: () => void
   checkoutLoading: boolean
 }
 
 type ModalCategory = 'FRAGMENTOS' | 'CAJAS' | 'MEMBRESÍAS' | 'PASES' | null
 
+function getDiamondImage(name: string): string | null {
+  const match = name.replace(/\./g, '').match(/\d+/)
+  const qty = match ? Number(match[0]) : 0
+  if (!qty) return null
+  if (qty <= 150) return '/diamonds/pack-1.png'
+  if (qty <= 400) return '/diamonds/pack-2.png'
+  if (qty <= 700) return '/diamonds/pack-3.png'
+  if (qty <= 1500) return '/diamonds/pack-4.png'
+  if (qty <= 3000) return '/diamonds/pack-5.png'
+  return '/diamonds/pack-6.png'
+}
+
+// Limpia el nombre para que no se desborde y separa cantidad vs bono
+function formatDiamondLabel(rawName: string): { main: string; bonus: string | null } {
+  const cleaned = rawName.replace(/free\s*fire/gi, '').trim()
+  const parts = cleaned.split('+')
+  const main = parts[0].replace(/diamantes?/gi, '').trim()
+  const bonusRaw = parts[1]?.replace(/bono|bonus/gi, '').trim()
+
+  return {
+    main: main ? `${main} Diamantes` : cleaned,
+    bonus: bonusRaw ? `+${bonusRaw} bono` : null,
+  }
+}
+
 export default function PackageCatalog({
   packages,
   loadingPackages,
   onRequestCheckout,
+  onRequireValidation,
   checkoutLoading,
 }: PackageCatalogProps) {
   const [activeTab, setActiveTab] = useState<'diamonds' | 'extras'>('diamonds')
   const [modalCategory, setModalCategory] = useState<ModalCategory>(null)
   const [termsAccepted, setTermsAccepted] = useState(false)
-  const { nickname, productCode, price, setProduct } = useCartStore()
+  const [brokenImages, setBrokenImages] = useState<Record<string, boolean>>({})
+
+  const {
+    nickname,
+    playerId,
+    productCode,
+    price,
+    twoStepConfirmed,
+    setProduct,
+    setTwoStepConfirmed,
+  } = useCartStore()
 
   const isPass = (code: string, name: string = '') =>
     code.toLowerCase().includes('pass') ||
@@ -69,12 +116,11 @@ export default function PackageCatalog({
   const boxes = packages.filter((pkg) => isBox(pkg.code, pkg.name))
   const memberships = packages.filter((pkg) => isMembership(pkg.code, pkg.name))
 
-  const openModal = (category: ModalCategory) => {
-    setModalCategory(category)
-  }
-
-  const closeModal = () => {
-    setModalCategory(null)
+  const handleSelectPackage = (pkg: PackageData) => {
+    setProduct(pkg.code, pkg.price)
+    if (!nickname) {
+      onRequireValidation()
+    }
   }
 
   const currentModalPackages =
@@ -96,30 +142,29 @@ export default function PackageCatalog({
       isPass(productCode, selectedPackage?.name || '')
     : false
 
-  const isCheckoutDisabled = !productCode || checkoutLoading || (requiresWarning && !termsAccepted)
+  const hasRobloxConfirmations = Boolean(selectedPackage?.confirmations?.length)
+
+  const isCheckoutDisabled =
+    !productCode ||
+    checkoutLoading ||
+    (requiresWarning && !termsAccepted) ||
+    (hasRobloxConfirmations && !twoStepConfirmed)
+
+  const handleMainButton = () => {
+    if (!nickname) {
+      onRequireValidation()
+      return
+    }
+    onRequestCheckout()
+  }
 
   return (
-    <div className="h-full bg-[#110f16] border-2 border-white/20 p-6 md:p-8 flex flex-col shadow-[6px_6px_0px_#1f1a29] relative overflow-hidden">
+    <div className="h-full bg-[#110f16] border-2 border-white/20 p-4 sm:p-6 md:p-8 flex flex-col shadow-[6px_6px_0px_#1f1a29] relative overflow-hidden">
       <div className="absolute top-0 right-0 w-3 h-3 bg-[#00e5ff]" />
 
-      {!nickname && (
-        <div className="absolute inset-0 z-30 bg-[#070609]/80 backdrop-blur-md flex flex-col items-center justify-center p-6 text-center animate-in fade-in bg-halftone">
-          <div className="bg-[#ff2a1f]/10 border-2 border-[#ff2a1f]/40 p-4 mb-4 -skew-x-6">
-            <Lock className="w-7 h-7 text-[#ff2a1f] skew-x-6" />
-          </div>
-          <h3 className="text-xl font-black text-white uppercase tracking-tighter mb-2">
-            Desbloquea el Catálogo
-          </h3>
-          <p className="text-zinc-400 text-sm max-w-sm font-medium">
-            Ingresa tu Player ID en el panel izquierdo para verificar tu cuenta y ver los paquetes
-            disponibles.
-          </p>
-        </div>
-      )}
-
       {modalCategory && (
-        <div className="absolute inset-0 z-40 bg-[#0c0a10]/95 backdrop-blur-md flex flex-col p-6 animate-in fade-in zoom-in-95">
-          <div className="flex justify-between items-center mb-6">
+        <div className="absolute inset-0 z-40 bg-[#0c0a10]/95 backdrop-blur-md flex flex-col p-5 sm:p-6 animate-in fade-in zoom-in-95">
+          <div className="flex justify-between items-center mb-5">
             <div>
               <h3 className="text-xl font-black text-[#ffb703] uppercase tracking-tighter">
                 {modalCategory}
@@ -129,29 +174,33 @@ export default function PackageCatalog({
               </p>
             </div>
             <button
-              onClick={closeModal}
-              className="p-2 border-2 border-white/10 hover:border-white text-zinc-400 hover:text-white transition-colors bg-[#070609]"
+              type="button"
+              onClick={() => setModalCategory(null)}
+              className="p-2 border-2 border-white/15 hover:border-white text-zinc-400 hover:text-white transition-colors bg-[#070609] cursor-pointer"
             >
               <X className="w-5 h-5" />
             </button>
           </div>
 
-          <div className="flex-1 overflow-y-auto custom-scrollbar pr-2 space-y-3">
+          <div className="flex-1 overflow-y-auto custom-scrollbar pr-1 space-y-3">
             {currentModalPackages.map((pkg) => {
               const isSelected = productCode === pkg.code
-
               return (
                 <button
                   key={pkg.code}
+                  type="button"
                   onClick={() => {
-                    setProduct(pkg.code, pkg.price)
-                    closeModal()
+                    handleSelectPackage(pkg)
+                    setModalCategory(null)
                   }}
-                  className={`w-full flex items-center justify-between p-4 border-2 transition-all group
-                    ${isSelected ? 'border-primary bg-primary/10 shadow-[4px_4px_0px_#ff2a1f]' : 'border-white/10 bg-[#110f16] hover:border-primary/50'}`}
+                  className={`w-full flex items-center justify-between gap-3 p-4 border-2 transition-all cursor-pointer ${
+                    isSelected
+                      ? 'border-primary bg-primary/10 shadow-[4px_4px_0px_#ff2a1f]'
+                      : 'border-white/15 bg-[#110f16] hover:border-primary/60'
+                  }`}
                 >
-                  <div className="flex items-center gap-4">
-                    <div className="w-10 h-10 bg-[#00e5ff]/10 flex items-center justify-center border border-[#00e5ff]/30">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-10 h-10 bg-[#00e5ff]/10 flex items-center justify-center border border-[#00e5ff]/30 shrink-0">
                       {modalCategory === 'FRAGMENTOS' && (
                         <Puzzle className="w-5 h-5 text-[#00e5ff]" />
                       )}
@@ -159,16 +208,15 @@ export default function PackageCatalog({
                       {modalCategory === 'MEMBRESÍAS' && (
                         <Crown className="w-5 h-5 text-[#00e5ff]" />
                       )}
+                      {modalCategory === 'PASES' && <Crown className="w-5 h-5 text-[#ffb703]" />}
                     </div>
-                    <span className="font-black text-white text-xs md:text-sm uppercase tracking-wide text-left">
+                    <span className="font-black text-white text-xs md:text-sm uppercase tracking-wide text-left leading-snug">
                       {pkg.name}
                     </span>
                   </div>
-                  <div className="text-right flex flex-col items-end">
-                    <span className="text-primary font-black font-mono text-lg tracking-tight">
-                      S/ {pkg.price.toFixed(2)}
-                    </span>
-                  </div>
+                  <span className="text-primary font-black font-mono text-base md:text-lg whitespace-nowrap shrink-0">
+                    S/ {pkg.price.toFixed(2)}
+                  </span>
                 </button>
               )
             })}
@@ -177,26 +225,32 @@ export default function PackageCatalog({
       )}
 
       <h2 className="text-xl font-black text-white uppercase tracking-tighter mb-6 flex items-center gap-4 relative z-10">
-        <div
-          className={`w-9 h-9 border-2 -skew-x-6 flex items-center justify-center text-sm font-black transition-colors ${nickname ? 'bg-primary text-black border-black shadow-[3px_3px_0px_#ff2a1f]' : 'bg-white/5 border-white/15 text-zinc-500'}`}
-        >
-          <span className="skew-x-6">2</span>
+        <div className="w-9 h-9 bg-primary text-black border-2 border-black shadow-[3px_3px_0px_#ff2a1f] -skew-x-6 flex items-center justify-center text-sm font-black shrink-0">
+          <span className="skew-x-6">1</span>
         </div>
         Elige tu Paquete
       </h2>
 
       <div className="flex gap-2 bg-[#070609] border-2 border-white/15 p-1.5 mb-6 relative z-10">
         <button
+          type="button"
           onClick={() => setActiveTab('diamonds')}
-          className={`flex-1 py-3 text-[11px] md:text-xs font-black uppercase tracking-widest transition-all flex items-center justify-center gap-2 cursor-pointer
-                        ${activeTab === 'diamonds' ? 'bg-[#ff2a1f] text-white shadow-[2px_2px_0px_#ffb703]' : 'text-zinc-500 hover:text-white'}`}
+          className={`flex-1 py-3 text-[11px] md:text-xs font-black uppercase tracking-widest transition-all flex items-center justify-center gap-2 cursor-pointer ${
+            activeTab === 'diamonds'
+              ? 'bg-[#ff2a1f] text-white shadow-[2px_2px_0px_#ffb703]'
+              : 'text-zinc-500 hover:text-white'
+          }`}
         >
           <Gem className="w-4 h-4" /> Diamantes
         </button>
         <button
+          type="button"
           onClick={() => setActiveTab('extras')}
-          className={`flex-1 py-3 text-[11px] md:text-xs font-black uppercase tracking-widest transition-all flex items-center justify-center gap-2 cursor-pointer
-                        ${activeTab === 'extras' ? 'bg-[#ff2a1f] text-white shadow-[2px_2px_0px_#ffb703]' : 'text-zinc-500 hover:text-white'}`}
+          className={`flex-1 py-3 text-[11px] md:text-xs font-black uppercase tracking-widest transition-all flex items-center justify-center gap-2 cursor-pointer ${
+            activeTab === 'extras'
+              ? 'bg-[#ff2a1f] text-white shadow-[2px_2px_0px_#ffb703]'
+              : 'text-zinc-500 hover:text-white'
+          }`}
         >
           <Package className="w-4 h-4" /> Extras
         </button>
@@ -211,10 +265,10 @@ export default function PackageCatalog({
             </p>
           </div>
         ) : (
-          <div className="h-full max-h-[450px] overflow-y-auto p-1 pr-2 custom-scrollbar">
-            {/* VISTA DIAMANTES */}
+          <div className="h-full max-h-[520px] overflow-y-auto p-1 pr-1.5 custom-scrollbar">
+            {/* VISTA DIAMANTES: Tarjetas cuadradas centradas (2 cols móvil, 3 cols desktop) */}
             {activeTab === 'diamonds' && (
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-4 pb-4">
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 sm:gap-4 pb-4">
                 {diamonds.length === 0 && (
                   <p className="col-span-full text-center text-xs font-black uppercase tracking-[0.25em] text-zinc-500 py-10">
                     No hay diamantes disponibles.
@@ -222,30 +276,79 @@ export default function PackageCatalog({
                 )}
                 {diamonds.map((pkg) => {
                   const selected = productCode === pkg.code
+                  const imgSrc = getDiamondImage(pkg.name)
+                  const showImg = imgSrc && !brokenImages[pkg.code]
+                  const label = formatDiamondLabel(pkg.name)
+
                   return (
                     <button
                       key={pkg.code}
-                      onClick={() => setProduct(pkg.code, pkg.price)}
-                      className={`relative p-4 border-2 transition-all duration-200 flex flex-col items-center justify-center gap-3 group cursor-pointer
-                        ${selected ? 'border-primary bg-primary/10 shadow-[5px_5px_0px_#ff2a1f] -translate-x-1 -translate-y-1' : 'border-white/20 bg-[#0a080d] shadow-[4px_4px_0px_#1f1a29] hover:border-primary hover:-translate-x-1 hover:-translate-y-1 hover:shadow-[6px_6px_0px_#ff2a1f]'}`}
+                      type="button"
+                      onClick={() => handleSelectPackage(pkg)}
+                      className={`relative w-full p-3.5 sm:p-5 border-2 transition-all duration-150 flex flex-col items-center justify-between text-center gap-3 group cursor-pointer ${
+                        selected
+                          ? 'border-primary bg-primary/10 shadow-[4px_4px_0px_#ff2a1f]'
+                          : 'border-white/20 bg-[#0a080d] shadow-[3px_3px_0px_#1f1a29] hover:border-primary'
+                      }`}
                     >
-                      {selected && <div className="absolute top-0 right-0 w-3 h-3 bg-primary" />}
-                      <div
-                        className={`p-2.5 border transition-colors duration-200 ${selected ? 'text-primary bg-primary/15 border-primary/40' : 'text-zinc-400 bg-white/5 border-white/10 group-hover:text-primary'}`}
-                      >
-                        <Gem className="w-7 h-7" />
-                      </div>
-                      <div className="text-center w-full">
-                        <p className="font-black text-[11px] text-white uppercase tracking-wide mb-3 leading-tight h-8 flex items-center justify-center">
-                          {pkg.name}
-                        </p>
-                        <div className="flex flex-col items-center justify-center bg-black/50 border border-white/10 py-2 w-full">
-                          <p
-                            className={`text-lg font-black tracking-tight font-mono ${selected ? 'text-primary' : 'text-white'}`}
+                      {selected && (
+                        <div className="absolute top-0 right-0 w-2.5 h-2.5 bg-primary" />
+                      )}
+
+                      {/* Icono centrado */}
+                      <div className="w-14 h-14 sm:w-16 sm:h-16 flex items-center justify-center shrink-0 transition-transform duration-150 group-hover:scale-105">
+                        {showImg ? (
+                          <img
+                            src={imgSrc}
+                            alt={label.main}
+                            loading="lazy"
+                            onError={() =>
+                              setBrokenImages((prev) => ({ ...prev, [pkg.code]: true }))
+                            }
+                            className="w-14 h-14 sm:w-16 sm:h-16 object-contain"
+                          />
+                        ) : (
+                          <div
+                            className={`w-12 h-12 sm:w-14 sm:h-14 flex items-center justify-center border transition-colors ${
+                              selected
+                                ? 'bg-primary/15 border-primary/50'
+                                : 'bg-[#00e5ff]/10 border-[#00e5ff]/30 group-hover:bg-primary/10 group-hover:border-primary/50'
+                            }`}
                           >
-                            S/ {pkg.price.toFixed(2)}
-                          </p>
-                        </div>
+                            <Gem
+                              className={`w-7 h-7 transition-colors ${
+                                selected
+                                  ? 'text-primary drop-shadow-[0_0_8px_rgba(255,183,3,0.5)]'
+                                  : 'text-[#00e5ff] drop-shadow-[0_0_8px_rgba(0,229,255,0.45)] group-hover:text-primary'
+                              }`}
+                            />
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Título + Bono centrados */}
+                      <div className="flex flex-col items-center justify-center gap-1.5 min-w-0 w-full">
+                        <p className="font-black text-xs sm:text-sm text-white uppercase tracking-wide leading-tight">
+                          {label.main}
+                        </p>
+                        {label.bonus ? (
+                          <span className="inline-block whitespace-nowrap text-[10px] font-black uppercase tracking-wider px-2 py-0.5 bg-[#00e5ff]/10 text-[#00e5ff] border border-[#00e5ff]/30">
+                            {label.bonus}
+                          </span>
+                        ) : (
+                          <span className="h-[18px]" aria-hidden="true" />
+                        )}
+                      </div>
+
+                      {/* Caja de precio */}
+                      <div className="w-full flex items-center justify-center bg-black/70 border border-white/10 px-2 py-2 mt-auto">
+                        <p
+                          className={`text-sm sm:text-lg font-black tracking-tight font-mono whitespace-nowrap ${
+                            selected ? 'text-primary' : 'text-[#00e5ff]'
+                          }`}
+                        >
+                          S/ {pkg.price.toFixed(2)}
+                        </p>
                       </div>
                     </button>
                   )
@@ -256,31 +359,34 @@ export default function PackageCatalog({
             {/* VISTA EXTRAS */}
             {activeTab === 'extras' && (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pb-4">
-                {/* 1. Pase Booyah (Selección Directa) */}
                 {passes.map((pkg) => {
                   const selected = productCode === pkg.code
                   return (
                     <button
                       key={pkg.code}
-                      onClick={() => setProduct(pkg.code, pkg.price)}
-                      className={`col-span-full sm:col-span-1 p-5 border-2 flex flex-col transition-all text-left cursor-pointer
-                        ${selected ? 'border-[#ffb703] bg-[#ffb703]/10 shadow-[4px_4px_0px_#ffb703] -translate-y-1' : 'border-[#ffb703]/30 bg-[#110f16] hover:border-[#ffb703]/80 shadow-[4px_4px_0px_#1f1a29]'}`}
+                      type="button"
+                      onClick={() => handleSelectPackage(pkg)}
+                      className={`col-span-full sm:col-span-1 p-5 border-2 flex flex-col transition-all text-left cursor-pointer ${
+                        selected
+                          ? 'border-[#ffb703] bg-[#ffb703]/10 shadow-[4px_4px_0px_#ffb703]'
+                          : 'border-[#ffb703]/30 bg-[#110f16] hover:border-[#ffb703]/80 shadow-[4px_4px_0px_#1f1a29]'
+                      }`}
                     >
                       <div className="flex items-center justify-between w-full mb-2">
                         <div className="bg-[#ffb703] text-black px-2 py-0.5 text-[9px] font-black uppercase tracking-widest skew-x-12">
                           <span className="-skew-x-12 block">Destacado</span>
                         </div>
                       </div>
-                      <div className="flex items-center justify-between w-full">
-                        <div className="flex items-center gap-3">
+                      <div className="flex items-center justify-between w-full gap-3">
+                        <div className="flex items-center gap-3 min-w-0">
                           <Crown
-                            className={`w-8 h-8 ${selected ? 'text-[#ffb703]' : 'text-white'}`}
+                            className={`w-8 h-8 shrink-0 ${selected ? 'text-[#ffb703]' : 'text-white'}`}
                           />
-                          <span className="font-black text-white uppercase tracking-wide text-sm">
+                          <span className="font-black text-white uppercase tracking-wide text-sm leading-snug">
                             {pkg.name}
                           </span>
                         </div>
-                        <span className="text-[#ffb703] font-black font-mono text-lg">
+                        <span className="text-[#ffb703] font-black font-mono text-lg whitespace-nowrap shrink-0">
                           S/ {pkg.price.toFixed(2)}
                         </span>
                       </div>
@@ -288,11 +394,11 @@ export default function PackageCatalog({
                   )
                 })}
 
-                {/* 2. Fragmentos (Abre Modal) */}
                 {fragments.length > 0 && (
                   <button
-                    onClick={() => openModal('FRAGMENTOS')}
-                    className="p-5 border-2 border-white/10 bg-[#110f16] shadow-[4px_4px_0px_#1f1a29] flex items-center gap-4 hover:border-white/40 hover:-translate-y-1 transition-all text-left group cursor-pointer"
+                    type="button"
+                    onClick={() => setModalCategory('FRAGMENTOS')}
+                    className="p-5 border-2 border-white/10 bg-[#110f16] shadow-[4px_4px_0px_#1f1a29] flex items-center gap-4 hover:border-white/40 transition-all text-left group cursor-pointer"
                   >
                     <div className="w-14 h-14 bg-[#00e5ff]/10 flex items-center justify-center shrink-0 border border-[#00e5ff]/20 group-hover:border-[#00e5ff]/50 transition-colors">
                       <Puzzle className="w-7 h-7 text-[#00e5ff]" />
@@ -309,11 +415,11 @@ export default function PackageCatalog({
                   </button>
                 )}
 
-                {/* 3. Cajas (Abre Modal) */}
                 {boxes.length > 0 && (
                   <button
-                    onClick={() => openModal('CAJAS')}
-                    className="p-5 border-2 border-white/10 bg-[#110f16] shadow-[4px_4px_0px_#1f1a29] flex items-center gap-4 hover:border-white/40 hover:-translate-y-1 transition-all text-left group cursor-pointer"
+                    type="button"
+                    onClick={() => setModalCategory('CAJAS')}
+                    className="p-5 border-2 border-white/10 bg-[#110f16] shadow-[4px_4px_0px_#1f1a29] flex items-center gap-4 hover:border-white/40 transition-all text-left group cursor-pointer"
                   >
                     <div className="w-14 h-14 bg-[#00e5ff]/10 flex items-center justify-center shrink-0 border border-[#00e5ff]/20 group-hover:border-[#00e5ff]/50 transition-colors">
                       <Box className="w-7 h-7 text-[#00e5ff]" />
@@ -330,11 +436,11 @@ export default function PackageCatalog({
                   </button>
                 )}
 
-                {/* 4. Membresías (Abre Modal) */}
                 {memberships.length > 0 && (
                   <button
-                    onClick={() => openModal('MEMBRESÍAS')}
-                    className="p-5 border-2 border-white/10 bg-[#110f16] shadow-[4px_4px_0px_#1f1a29] flex items-center gap-4 hover:border-white/40 hover:-translate-y-1 transition-all text-left group cursor-pointer"
+                    type="button"
+                    onClick={() => setModalCategory('MEMBRESÍAS')}
+                    className="p-5 border-2 border-white/10 bg-[#110f16] shadow-[4px_4px_0px_#1f1a29] flex items-center gap-4 hover:border-white/40 transition-all text-left group cursor-pointer"
                   >
                     <div className="w-14 h-14 bg-[#00e5ff]/10 flex items-center justify-center shrink-0 border border-[#00e5ff]/20 group-hover:border-[#00e5ff]/50 transition-colors">
                       <Crown className="w-7 h-7 text-[#00e5ff]" />
@@ -356,16 +462,16 @@ export default function PackageCatalog({
         )}
       </div>
 
-      <div className="pt-6 border-t-2 border-white/10 mt-auto relative z-10">
-        {/* SECCIÓN: Mostrar el nombre del paquete seleccionado y advertencia */}
+      {/* RESUMEN Y BARRA DE PAGO */}
+      <div className="pt-5 border-t-2 border-white/10 mt-auto relative z-10">
         {selectedPackage && (
           <div className="mb-4 bg-[#070609] border-2 border-white/15 p-4 relative">
             <div className="absolute top-0 right-0 w-2 h-2 bg-[#ffb703]" />
-            <div className="flex items-center justify-between mb-2">
+            <div className="flex items-center justify-between mb-1.5">
               <span className="text-[10px] font-black text-zinc-500 uppercase tracking-widest">
-                Paquete Seleccionado:
+                Total:
               </span>
-              <span className="text-primary font-mono text-xs font-black">
+              <span className="text-primary font-mono text-base font-black">
                 S/ {selectedPackage.price.toFixed(2)}
               </span>
             </div>
@@ -373,7 +479,22 @@ export default function PackageCatalog({
               {selectedPackage.name}
             </p>
 
-            {/* Advertencia y check de términos para fragmentos, cajas o pases */}
+            {nickname && (
+              <div className="mt-3 pt-3 border-t border-white/10 flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="text-[#00e5ff] text-xs font-black uppercase truncate">{nickname}</p>
+                  <p className="text-[10px] text-zinc-400 font-mono">ID: {playerId}</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={onRequireValidation}
+                  className="bg-[#ff2a1f] hover:bg-[#ff4238] text-white text-[10px] font-black uppercase tracking-widest px-3 py-1.5 border border-black cursor-pointer shrink-0"
+                >
+                  Cambiar
+                </button>
+              </div>
+            )}
+
             {requiresWarning && (
               <div className="mt-3 pt-3 border-t border-white/10">
                 <p className="text-[#ffb703] text-[10px] md:text-xs leading-relaxed mb-2.5 font-medium">
@@ -392,7 +513,11 @@ export default function PackageCatalog({
                     onChange={(e) => setTermsAccepted(e.target.checked)}
                   />
                   <div
-                    className={`w-4 h-4 border-2 flex items-center justify-center transition-colors ${termsAccepted ? 'bg-[#ffb703] border-[#ffb703]' : 'border-white/30 bg-black group-hover:border-white/60'}`}
+                    className={`w-4 h-4 border-2 flex items-center justify-center transition-colors ${
+                      termsAccepted
+                        ? 'bg-[#ffb703] border-[#ffb703]'
+                        : 'border-white/30 bg-black group-hover:border-white/60'
+                    }`}
                   >
                     {termsAccepted && <CheckSquare className="w-3.5 h-3.5 text-black" />}
                   </div>
@@ -402,19 +527,79 @@ export default function PackageCatalog({
                 </label>
               </div>
             )}
+
+            {selectedPackage.confirmations && selectedPackage.confirmations.length > 0 && (
+              <div className="mt-3 pt-3 border-t border-white/10 space-y-2.5">
+                {selectedPackage.confirmations.map((c) => (
+                  <div key={c.key}>
+                    <p className="text-[#ffb703] text-[11px] font-black uppercase tracking-wide mb-1.5">
+                      {c.title?.es || c.title?.en}
+                    </p>
+                    {Array.isArray(c.steps?.es) && (
+                      <ul className="list-disc pl-4 text-zinc-300 text-[10px] space-y-1 mb-2.5">
+                        {c.steps.es.map((step, i) => (
+                          <li key={i}>{step}</li>
+                        ))}
+                      </ul>
+                    )}
+                    <label className="flex items-center gap-3 cursor-pointer group w-fit">
+                      <input
+                        type="checkbox"
+                        className="hidden"
+                        checked={twoStepConfirmed}
+                        onChange={(e) => setTwoStepConfirmed(e.target.checked)}
+                      />
+                      <div
+                        className={`w-4 h-4 border-2 flex items-center justify-center transition-colors ${
+                          twoStepConfirmed
+                            ? 'bg-[#ffb703] border-[#ffb703]'
+                            : 'border-white/30 bg-black group-hover:border-white/60'
+                        }`}
+                      >
+                        {twoStepConfirmed && <CheckSquare className="w-3.5 h-3.5 text-black" />}
+                      </div>
+                      <span className="text-white text-[11px] font-bold group-hover:text-[#ffb703] transition-colors">
+                        {c.label?.es || c.label?.en}
+                      </span>
+                    </label>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {selectedPackage.stockByRegion && (
+              <div className="mt-2 pt-2 border-t border-white/10 flex flex-wrap gap-3 text-[10px] font-mono text-zinc-400">
+                {Object.entries(selectedPackage.stockByRegion).map(([reg, info]) =>
+                  info ? (
+                    <span key={reg} className={info.in_stock ? 'text-[#00e5ff]' : 'text-[#ffb703]'}>
+                      {reg}: {info.in_stock ? `${info.available_stock} disp.` : 'En cola'}
+                    </span>
+                  ) : null
+                )}
+              </div>
+            )}
           </div>
         )}
 
         <button
-          onClick={onRequestCheckout}
-          className={`w-full py-4 lg:py-5 font-black text-sm md:text-base uppercase tracking-[0.18em] border-2 shadow-[6px_6px_0px_#ff2a1f] transition-all flex items-center justify-center gap-3 disabled:opacity-80 disabled:cursor-not-allowed
-                        ${checkoutLoading ? 'bg-[#ffc42e] text-black border-black translate-x-1 translate-y-1 shadow-none' : 'bg-primary hover:bg-[#ffc42e] text-black border-black hover:shadow-[2px_2px_0px_#ff2a1f] hover:translate-x-1 hover:translate-y-1 cursor-pointer'}`}
+          type="button"
+          onClick={handleMainButton}
+          className={`w-full py-4 lg:py-5 font-black text-sm md:text-base uppercase tracking-[0.18em] border-2 shadow-[6px_6px_0px_#ff2a1f] transition-all flex items-center justify-center gap-3 disabled:opacity-80 disabled:cursor-not-allowed ${
+            checkoutLoading
+              ? 'bg-[#ffc42e] text-black border-black translate-x-1 translate-y-1 shadow-none'
+              : 'bg-primary hover:bg-[#ffc42e] text-black border-black hover:shadow-[2px_2px_0px_#ff2a1f] hover:translate-x-1 hover:translate-y-1 cursor-pointer'
+          }`}
           disabled={isCheckoutDisabled}
         >
           {checkoutLoading ? (
             <>
               <Loader2 className="w-6 h-6 animate-spin" />
               <span>PROCESANDO...</span>
+            </>
+          ) : !nickname && productCode ? (
+            <>
+              <Flame className="w-5 h-5 fill-black" />
+              VALIDAR ID PARA CONTINUAR
             </>
           ) : (
             <>
@@ -428,6 +613,7 @@ export default function PackageCatalog({
             </>
           )}
         </button>
+
         <div className="flex items-center justify-center gap-2 mt-5 text-zinc-500 text-[10px] font-black uppercase tracking-[0.2em]">
           <ShieldCheck className="w-4 h-4 text-[#00e5ff]" /> Pago inmediato desde tu Billetera
         </div>

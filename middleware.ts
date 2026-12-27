@@ -64,5 +64,5 @@ export async function middleware(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ['/', '/perfil', '/game/:path*', '/wallet', '/login', '/admin/:path*'],
+  matcher: ['/', '/perfil', '/game/:path*', '/wallet', '/login', '/admin/:path*', '/api/webhooks'],
 }

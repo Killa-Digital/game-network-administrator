@@ -1,21 +1,21 @@
-import { NextResponse } from 'next/server'
+import { NextRequest, NextResponse } from 'next/server'
+import { getHexzCatalogItems, groupCatalogByGameRegion } from '@/lib/hexz-catalog'
 
-export async function GET() {
+export async function GET(req: NextRequest) {
   try {
-    const apiKey = process.env.CODESTORE_API_KEY!
+    const forceRefresh = req.nextUrl.searchParams.get('refresh') === '1'
+    const items = await getHexzCatalogItems({ forceRefresh })
+    const catalog = groupCatalogByGameRegion(items)
 
-    const response = await fetch('https://api.codestore.app/v1/catalog', {
-      method: 'GET',
-      headers: {
-        'x-api-key': apiKey,
-        'Content-Type': 'application/json',
-      },
-      cache: 'no-store',
+    return NextResponse.json({
+      success: true,
+      data: { catalog },
     })
-
-    const data = await response.json()
-    return NextResponse.json(data)
   } catch (error: any) {
-    return NextResponse.json({ success: false, error: 'Error interno' }, { status: 500 })
+    console.error('Error en /api/admin/catalog:', error)
+    return NextResponse.json(
+      { success: false, error: error?.message || 'Error interno al consultar Hexz' },
+      { status: 500 }
+    )
   }
 }

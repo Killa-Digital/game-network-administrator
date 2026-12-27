@@ -1,57 +1,94 @@
 'use client'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { CheckCircle2, ChevronRight, Flame, Loader2, Search, XCircle } from 'lucide-react'
 import { useCartStore } from '@/store/useCartStore'
 
-const GAME_CODES: Record<string, string> = {
-  'mobile-legends-bang-bang': 'mobile-legends',
-  'blood-strike-golds': 'blood-strike',
-  'free-fire-latam-10-bonus': 'free-fire-latam',
+interface TargetField {
+  key: string
+  label: string
+  type: 'text' | 'select'
+  format?: string
+  min_length?: number
+  max_length?: number
+  options?: Array<{ value: string; label: string } | string>
 }
 
-const DEFAULT_GAME_CODE = 'freefire'
-const GAMES_WITH_ZONE = ['mobile-legends']
+export default function PlayerValidation({
+  slug,
+  targetSchema,
+  onValidated,
+}: {
+  slug: string
+  targetSchema?: TargetField[]
+  onValidated?: () => void
+}) {
+  const fields: TargetField[] =
+    targetSchema && targetSchema.length > 0
+      ? targetSchema
+      : [{ key: 'player_id', label: 'ID del Jugador', type: 'text' }]
 
-export default function PlayerValidation({ slug }: { slug: string }) {
-  const gameCode = GAME_CODES[slug] ?? DEFAULT_GAME_CODE
-  const needsZone = GAMES_WITH_ZONE.includes(gameCode)
-
-  const [localPlayerId, setLocalPlayerId] = useState('')
-  const [localZoneId, setLocalZoneId] = useState('')
+  const [values, setValues] = useState<Record<string, string>>({})
   const [loading, setLoading] = useState(false)
+  const [statusMessage, setStatusMessage] = useState('')
   const [error, setError] = useState('')
-  const { nickname, setPlayer } = useCartStore()
+  const { nickname, playerMeta, setPlayer } = useCartStore()
+
+  useEffect(() => {
+    setValues({})
+    setError('')
+    setStatusMessage('')
+  }, [slug])
+
+  const handleFieldChange = (key: string, val: string, format?: string) => {
+    const cleanVal = format === 'digits' ? val.replace(/\D/g, '') : val
+    setValues((prev) => ({ ...prev, [key]: cleanVal }))
+  }
+
+  const allFilled = fields.every((f) => (values[f.key] || '').trim().length > 0)
+
+  const callValidate = async (payload: Record<string, string>, attempt = 1): Promise<void> => {
+    const response = await fetch('/api/validate-id', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        slug,
+        targetPayload: payload,
+        playerId: payload.player_id || Object.values(payload)[0],
+        zoneId: payload.zone_id || '',
+      }),
+    })
+    const data = await response.json()
+
+    // Si Hexz responde status: "checking", esperar retryAfter segundos y reintentar
+    if (data.status === 'checking' && attempt <= 5) {
+      const waitSec = Math.max(2, Number(data.retryAfter) || 3)
+      setStatusMessage(`Verificando cuenta... (${waitSec}s)`)
+      await new Promise((r) => setTimeout(r, waitSec * 1000))
+      return callValidate(payload, attempt + 1)
+    }
+
+    if (response.ok && data.success) {
+      const primaryId = payload.player_id || Object.values(payload)[0] || ''
+      setPlayer(primaryId, data.nickname, payload.zone_id || '', payload, data.player || null)
+      setStatusMessage(data.warning || '')
+      onValidated?.()
+    } else {
+      setError(data.error || 'No se pudo validar el ID')
+    }
+  }
 
   const validateId = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!localPlayerId) return
+    if (!allFilled) return
     setLoading(true)
     setError('')
-    useCartStore.getState().clearCart()
+    setStatusMessage('')
+    useCartStore.getState().setPlayer('', '', '', {})
 
     try {
-      const response = await fetch('/api/validate-id', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          playerId: localPlayerId,
-          zoneId: needsZone ? localZoneId : '',
-          gameCode,
-        }),
-      })
-      const data = await response.json()
-
-      if (response.ok && data.success) {
-        setPlayer(localPlayerId, data.nickname, needsZone ? localZoneId : '')
-      } else {
-        const errorMessage = data.error?.toUpperCase() || ''
-        if (errorMessage.includes('NOT ENABLED')) {
-          setPlayer(localPlayerId, 'USUARIO_DE_PRUEBA', needsZone ? localZoneId : '')
-          return
-        }
-        setError(data.error || 'No se pudo validar el ID')
-      }
-    } catch (err) {
+      await callValidate(values)
+    } catch (e) {
+      console.error('Error en validación:', e)
       setError('Error de conexión con el servidor')
     } finally {
       setLoading(false)
@@ -68,45 +105,62 @@ export default function PlayerValidation({ slug }: { slug: string }) {
         Verificación de ID
       </h2>
       <form onSubmit={validateId} className="space-y-6">
-        <div>
-          <label className="block text-[10px] font-black text-zinc-400 mb-3 uppercase tracking-[0.25em]">
-            ID del Jugador
-          </label>
-          <div className="relative">
-            <input
-              type="text"
-              value={localPlayerId}
-              onChange={(e) => setLocalPlayerId(e.target.value)}
-              placeholder="Ej: 123456789"
-              className="w-full pl-5 pr-12 py-4 bg-[#070609] border-2 border-white/15 outline-none focus:border-primary focus:shadow-[4px_4px_0px_#ff2a1f] transition-all text-white font-black text-lg tracking-wider placeholder:text-zinc-700"
-              disabled={loading}
-            />
-            <Search className="absolute right-4 top-1/2 -translate-y-1/2 text-zinc-500 w-5 h-5" />
-          </div>
-          {needsZone && (
-            <div>
-              <label className="block text-[10px] font-black text-zinc-400 mb-3 uppercase tracking-[0.25em] pt-2">
-                Zone ID
+        <div className="space-y-4">
+          {fields.map((field, idx) => (
+            <div key={field.key}>
+              <label className="block text-[10px] font-black text-zinc-400 mb-3 uppercase tracking-[0.25em]">
+                {field.label}
               </label>
-              <input
-                type="text"
-                inputMode="numeric"
-                value={localZoneId}
-                onChange={(e) => setLocalZoneId(e.target.value.replace(/\D/g, ''))}
-                placeholder="Ej: 1234"
-                className="w-full px-5 py-4 bg-[#070609] border-2 border-white/15 outline-none focus:border-primary focus:shadow-[4px_4px_0px_#ff2a1f] transition-all text-white font-black text-lg tracking-wider placeholder:text-zinc-700"
-                disabled={loading}
-              />
+              {field.type === 'select' && Array.isArray(field.options) ? (
+                <select
+                  value={values[field.key] || ''}
+                  onChange={(e) => handleFieldChange(field.key, e.target.value)}
+                  disabled={loading}
+                  className="w-full px-5 py-4 bg-[#070609] border-2 border-white/15 outline-none focus:border-primary focus:shadow-[4px_4px_0px_#ff2a1f] transition-all text-white font-black text-base tracking-wider cursor-pointer"
+                >
+                  <option value="">-- Selecciona {field.label} --</option>
+                  {field.options.map((opt) => {
+                    const optVal = typeof opt === 'string' ? opt : opt.value
+                    const optLabel = typeof opt === 'string' ? opt : opt.label
+                    return (
+                      <option key={optVal} value={optVal}>
+                        {optLabel}
+                      </option>
+                    )
+                  })}
+                </select>
+              ) : (
+                <div className="relative">
+                  <input
+                    type="text"
+                    inputMode={field.format === 'digits' ? 'numeric' : 'text'}
+                    value={values[field.key] || ''}
+                    onChange={(e) => handleFieldChange(field.key, e.target.value, field.format)}
+                    placeholder={
+                      field.format === 'digits' ? 'Ej: 123456789' : `Ingresa ${field.label}`
+                    }
+                    className="w-full pl-5 pr-12 py-4 bg-[#070609] border-2 border-white/15 outline-none focus:border-primary focus:shadow-[4px_4px_0px_#ff2a1f] transition-all text-white font-black text-lg tracking-wider placeholder:text-zinc-700"
+                    disabled={loading}
+                  />
+                  {idx === 0 && (
+                    <Search className="absolute right-4 top-1/2 -translate-y-1/2 text-zinc-500 w-5 h-5" />
+                  )}
+                </div>
+              )}
             </div>
-          )}
+          ))}
         </div>
+
         <button
           type="submit"
           className="group w-full inline-flex items-center justify-center gap-3 py-4 bg-primary hover:bg-[#ffc42e] text-black font-black text-sm uppercase tracking-[0.18em] border-2 border-black shadow-[6px_6px_0px_#ff2a1f] hover:shadow-[2px_2px_0px_#ff2a1f] hover:translate-x-1 hover:translate-y-1 transition-all disabled:opacity-50 disabled:hover:shadow-[6px_6px_0px_#ff2a1f] disabled:hover:translate-x-0 disabled:hover:translate-y-0 cursor-pointer disabled:cursor-not-allowed"
-          disabled={!localPlayerId || (needsZone && !localZoneId) || loading}
+          disabled={!allFilled || loading}
         >
           {loading ? (
-            <Loader2 className="w-5 h-5 animate-spin" />
+            <>
+              <Loader2 className="w-5 h-5 animate-spin" />
+              {statusMessage && <span className="text-xs">{statusMessage}</span>}
+            </>
           ) : (
             <>
               <Flame className="w-5 h-5 fill-black group-hover:scale-110 transition-transform" />{' '}
@@ -115,6 +169,7 @@ export default function PlayerValidation({ slug }: { slug: string }) {
           )}
         </button>
       </form>
+
       {error && (
         <div className="mt-8 p-4 border-2 border-[#ff2a1f] bg-[#ff2a1f]/10 flex items-start gap-4 shadow-[4px_4px_0px_#ff2a1f] animate-in fade-in">
           <XCircle className="w-5 h-5 text-[#ff2a1f] shrink-0 mt-0.5" />
@@ -123,16 +178,34 @@ export default function PlayerValidation({ slug }: { slug: string }) {
           </p>
         </div>
       )}
+
       {nickname && (
         <div className="mt-8 p-5 bg-[#00e5ff]/10 border-2 border-[#00e5ff] shadow-[4px_4px_0px_#00e5ff]/40 flex items-center gap-4 animate-in fade-in slide-in-from-bottom-2">
-          <div className="bg-[#00e5ff]/15 border border-[#00e5ff]/40 p-2.5">
-            <CheckCircle2 className="w-6 h-6 text-[#00e5ff]" />
-          </div>
-          <div>
+          {playerMeta?.avatar_url ? (
+            <img
+              src={playerMeta.avatar_url}
+              alt={nickname}
+              className="w-12 h-12 object-cover border-2 border-[#00e5ff] shrink-0"
+            />
+          ) : (
+            <div className="bg-[#00e5ff]/15 border border-[#00e5ff]/40 p-2.5 shrink-0">
+              <CheckCircle2 className="w-6 h-6 text-[#00e5ff]" />
+            </div>
+          )}
+          <div className="min-w-0">
             <p className="text-[10px] text-[#00e5ff] font-black uppercase tracking-[0.25em] mb-1">
               Cuenta Validada
             </p>
-            <p className="text-xl font-black text-white tracking-tight uppercase">{nickname}</p>
+            <p className="text-xl font-black text-white tracking-tight uppercase truncate">
+              {nickname}
+            </p>
+            {(playerMeta?.level || playerMeta?.region || playerMeta?.clan) && (
+              <p className="text-[10px] text-zinc-300 font-mono mt-1">
+                {playerMeta.level ? `Nivel ${playerMeta.level}` : ''}
+                {playerMeta.region ? ` · Región ${playerMeta.region}` : ''}
+                {playerMeta.clan ? ` · Clan ${playerMeta.clan}` : ''}
+              </p>
+            )}
           </div>
         </div>
       )}
