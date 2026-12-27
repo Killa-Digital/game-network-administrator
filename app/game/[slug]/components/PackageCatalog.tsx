@@ -266,9 +266,9 @@ export default function PackageCatalog({
           </div>
         ) : (
           <div className="h-full max-h-[520px] overflow-y-auto p-1 pr-1.5 custom-scrollbar">
-            {/* VISTA DIAMANTES: Tarjetas cuadradas centradas (2 cols móvil, 3 cols desktop) */}
+            {/* VISTA DIAMANTES: Horizontales en columna en móvil, cuadradas 3 cols en desktop */}
             {activeTab === 'diamonds' && (
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 sm:gap-4 pb-4">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4 pb-4">
                 {diamonds.length === 0 && (
                   <p className="col-span-full text-center text-xs font-black uppercase tracking-[0.25em] text-zinc-500 py-10">
                     No hay diamantes disponibles.
@@ -280,12 +280,39 @@ export default function PackageCatalog({
                   const showImg = imgSrc && !brokenImages[pkg.code]
                   const label = formatDiamondLabel(pkg.name)
 
+                  const renderIcon = (sizeClass: string) =>
+                    showImg ? (
+                      <img
+                        src={imgSrc}
+                        alt={label.main}
+                        loading="lazy"
+                        onError={() => setBrokenImages((prev) => ({ ...prev, [pkg.code]: true }))}
+                        className={`${sizeClass} object-contain`}
+                      />
+                    ) : (
+                      <div
+                        className={`${sizeClass} flex items-center justify-center border transition-colors ${
+                          selected
+                            ? 'bg-primary/15 border-primary/50'
+                            : 'bg-[#00e5ff]/10 border-[#00e5ff]/30 group-hover:bg-primary/10 group-hover:border-primary/50'
+                        }`}
+                      >
+                        <Gem
+                          className={`w-6 h-6 sm:w-7 sm:h-7 transition-colors ${
+                            selected
+                              ? 'text-primary drop-shadow-[0_0_8px_rgba(255,183,3,0.5)]'
+                              : 'text-[#00e5ff] drop-shadow-[0_0_8px_rgba(0,229,255,0.45)] group-hover:text-primary'
+                          }`}
+                        />
+                      </div>
+                    )
+
                   return (
                     <button
                       key={pkg.code}
                       type="button"
                       onClick={() => handleSelectPackage(pkg)}
-                      className={`relative w-full p-3.5 sm:p-5 border-2 transition-all duration-150 flex flex-col items-center justify-between text-center gap-3 group cursor-pointer ${
+                      className={`relative w-full p-3.5 sm:p-5 border-2 transition-all duration-150 group cursor-pointer ${
                         selected
                           ? 'border-primary bg-primary/10 shadow-[4px_4px_0px_#ff2a1f]'
                           : 'border-white/20 bg-[#0a080d] shadow-[3px_3px_0px_#1f1a29] hover:border-primary'
@@ -295,60 +322,64 @@ export default function PackageCatalog({
                         <div className="absolute top-0 right-0 w-2.5 h-2.5 bg-primary" />
                       )}
 
-                      {/* Icono centrado */}
-                      <div className="w-14 h-14 sm:w-16 sm:h-16 flex items-center justify-center shrink-0 transition-transform duration-150 group-hover:scale-105">
-                        {showImg ? (
-                          <img
-                            src={imgSrc}
-                            alt={label.main}
-                            loading="lazy"
-                            onError={() =>
-                              setBrokenImages((prev) => ({ ...prev, [pkg.code]: true }))
-                            }
-                            className="w-14 h-14 sm:w-16 sm:h-16 object-contain"
-                          />
-                        ) : (
-                          <div
-                            className={`w-12 h-12 sm:w-14 sm:h-14 flex items-center justify-center border transition-colors ${
-                              selected
-                                ? 'bg-primary/15 border-primary/50'
-                                : 'bg-[#00e5ff]/10 border-[#00e5ff]/30 group-hover:bg-primary/10 group-hover:border-primary/50'
+                      {/* MÓVIL: Card horizontal en fila vertical */}
+                      <div className="flex sm:hidden items-center justify-between gap-3 w-full">
+                        <div className="flex items-center gap-3 min-w-0">
+                          <div className="w-12 h-12 flex items-center justify-center shrink-0">
+                            {renderIcon('w-12 h-12')}
+                          </div>
+
+                          <div className="flex flex-col items-start min-w-0 text-left">
+                            <p className="font-black text-xs text-white uppercase tracking-wide leading-tight">
+                              {label.main}
+                            </p>
+                            {label.bonus && (
+                              <span className="mt-1 inline-block whitespace-nowrap text-[10px] font-black uppercase tracking-wider px-2 py-0.5 bg-[#00e5ff]/10 text-[#00e5ff] border border-[#00e5ff]/30">
+                                {label.bonus}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="shrink-0 flex items-center justify-center bg-black/70 border border-white/10 px-3 py-2">
+                          <p
+                            className={`text-sm font-black tracking-tight font-mono whitespace-nowrap ${
+                              selected ? 'text-primary' : 'text-[#00e5ff]'
                             }`}
                           >
-                            <Gem
-                              className={`w-7 h-7 transition-colors ${
-                                selected
-                                  ? 'text-primary drop-shadow-[0_0_8px_rgba(255,183,3,0.5)]'
-                                  : 'text-[#00e5ff] drop-shadow-[0_0_8px_rgba(0,229,255,0.45)] group-hover:text-primary'
-                              }`}
-                            />
-                          </div>
-                        )}
+                            S/ {pkg.price.toFixed(2)}
+                          </p>
+                        </div>
                       </div>
 
-                      {/* Título + Bono centrados */}
-                      <div className="flex flex-col items-center justify-center gap-1.5 min-w-0 w-full">
-                        <p className="font-black text-xs sm:text-sm text-white uppercase tracking-wide leading-tight">
-                          {label.main}
-                        </p>
-                        {label.bonus ? (
-                          <span className="inline-block whitespace-nowrap text-[10px] font-black uppercase tracking-wider px-2 py-0.5 bg-[#00e5ff]/10 text-[#00e5ff] border border-[#00e5ff]/30">
-                            {label.bonus}
-                          </span>
-                        ) : (
-                          <span className="h-[18px]" aria-hidden="true" />
-                        )}
-                      </div>
+                      {/* DESKTOP: Card cuadrada vertical centrada */}
+                      <div className="hidden sm:flex flex-col items-center justify-between text-center gap-3 w-full h-full">
+                        <div className="w-16 h-16 flex items-center justify-center shrink-0 transition-transform duration-150 group-hover:scale-105">
+                          {renderIcon('w-16 h-16')}
+                        </div>
 
-                      {/* Caja de precio */}
-                      <div className="w-full flex items-center justify-center bg-black/70 border border-white/10 px-2 py-2 mt-auto">
-                        <p
-                          className={`text-sm sm:text-lg font-black tracking-tight font-mono whitespace-nowrap ${
-                            selected ? 'text-primary' : 'text-[#00e5ff]'
-                          }`}
-                        >
-                          S/ {pkg.price.toFixed(2)}
-                        </p>
+                        <div className="flex flex-col items-center justify-center gap-1.5 min-w-0 w-full">
+                          <p className="font-black text-sm text-white uppercase tracking-wide leading-tight">
+                            {label.main}
+                          </p>
+                          {label.bonus ? (
+                            <span className="inline-block whitespace-nowrap text-[10px] font-black uppercase tracking-wider px-2 py-0.5 bg-[#00e5ff]/10 text-[#00e5ff] border border-[#00e5ff]/30">
+                              {label.bonus}
+                            </span>
+                          ) : (
+                            <span className="h-[18px]" aria-hidden="true" />
+                          )}
+                        </div>
+
+                        <div className="w-full flex items-center justify-center bg-black/70 border border-white/10 px-2 py-2 mt-auto">
+                          <p
+                            className={`text-lg font-black tracking-tight font-mono whitespace-nowrap ${
+                              selected ? 'text-primary' : 'text-[#00e5ff]'
+                            }`}
+                          >
+                            S/ {pkg.price.toFixed(2)}
+                          </p>
+                        </div>
                       </div>
                     </button>
                   )
