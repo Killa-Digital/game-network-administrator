@@ -32,6 +32,7 @@ interface PackageData {
 }
 
 interface PackageCatalogProps {
+  slug?: string
   packages: PackageData[]
   loadingPackages: boolean
   onRequestCheckout: () => void
@@ -41,20 +42,56 @@ interface PackageCatalogProps {
 
 type ModalCategory = 'FRAGMENTOS' | 'CAJAS' | 'MEMBRESÍAS' | 'PASES' | null
 
-function getDiamondImage(name: string): string | null {
-  const match = name.replace(/\./g, '').match(/\d+/)
-  const qty = match ? Number(match[0]) : 0
-  if (!qty) return null
-  if (qty <= 150) return '/diamonds/pack-1.png'
-  if (qty <= 400) return '/diamonds/pack-2.png'
-  if (qty <= 700) return '/diamonds/pack-3.png'
-  if (qty <= 1500) return '/diamonds/pack-4.png'
-  if (qty <= 3000) return '/diamonds/pack-5.png'
-  return '/diamonds/pack-6.png'
+function getPackageImage(pkg: PackageData, slug?: string): string | null {
+  const context = `${slug || ''} ${pkg.code} ${pkg.name}`.toLowerCase()
+
+  // 1. Roblox
+  if (context.includes('roblox') || context.includes('robux')) {
+    return '/robux.webp'
+  }
+
+  // 2. Mobile Legends
+  if (
+    context.includes('mobile-legends') ||
+    context.includes('mobile legends') ||
+    context.includes('mlbb')
+  ) {
+    return '/diamond-mbl.webp'
+  }
+
+  // 3. Free Fire (mantiene tus 6 niveles)
+  if (context.includes('free-fire') || context.includes('free fire')) {
+    const match = pkg.name.replace(/\./g, '').match(/\d+/)
+    const qty = match ? Number(match[0]) : 0
+    if (!qty) return null
+    if (qty <= 150) return '/diamonds/pack-1.png'
+    if (qty <= 400) return '/diamonds/pack-2.png'
+    if (qty <= 700) return '/diamonds/pack-3.png'
+    if (qty <= 1500) return '/diamonds/pack-4.png'
+    if (qty <= 3000) return '/diamonds/pack-5.png'
+    return '/diamonds/pack-6.png'
+  }
+
+  // 4. Otros juegos (ej. Blood Strike) -> cae al ícono <Gem /> por defecto
+  return null
 }
 
-// Limpia el nombre para que no se desborde y separa cantidad vs bono
-function formatDiamondLabel(rawName: string): { main: string; bonus: string | null } {
+function formatDiamondLabel(
+  rawName: string,
+  slug?: string
+): { main: string; bonus: string | null } {
+  const isFreeFire =
+    slug?.toLowerCase().includes('free-fire') ||
+    slug?.toLowerCase().includes('freefire') ||
+    /free\s*fire/i.test(rawName)
+
+  if (!isFreeFire) {
+    return {
+      main: rawName.trim(),
+      bonus: null,
+    }
+  }
+
   const cleaned = rawName.replace(/free\s*fire/gi, '').trim()
   const parts = cleaned.split('+')
   const main = parts[0].replace(/diamantes?/gi, '').trim()
@@ -67,6 +104,7 @@ function formatDiamondLabel(rawName: string): { main: string; bonus: string | nu
 }
 
 export default function PackageCatalog({
+  slug,
   packages,
   loadingPackages,
   onRequestCheckout,
@@ -276,9 +314,9 @@ export default function PackageCatalog({
                 )}
                 {diamonds.map((pkg) => {
                   const selected = productCode === pkg.code
-                  const imgSrc = getDiamondImage(pkg.name)
+                  const imgSrc = getPackageImage(pkg, slug)
                   const showImg = imgSrc && !brokenImages[pkg.code]
-                  const label = formatDiamondLabel(pkg.name)
+                  const label = formatDiamondLabel(pkg.name, slug)
 
                   const renderIcon = (sizeClass: string) =>
                     showImg ? (

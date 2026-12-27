@@ -288,6 +288,7 @@ export default function GamePage() {
 
         <div>
           <PackageCatalog
+            slug={slug}
             packages={packages}
             loadingPackages={loadingPackages}
             onRequestCheckout={requestCheckout}
