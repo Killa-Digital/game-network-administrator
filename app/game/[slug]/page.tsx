@@ -1,8 +1,9 @@
 'use client'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import Link from 'next/link'
-import { ArrowLeft, Check, Crosshair, Gamepad2, Loader2, ShieldCheck, X } from 'lucide-react'
+import { ArrowLeft, Crosshair, Gamepad2, ShieldCheck, X } from 'lucide-react'
+import PurchaseSuccessCheck from '@/components/PurchaseSuccessCheck'
 import { useCartStore } from '@/store/useCartStore'
 import { supabase } from '@/lib/supabase'
 import { createPortal } from 'react-dom'
@@ -14,27 +15,45 @@ import PlayerValidation from './components/PlayerValidation'
 import PackageCatalog from './components/PackageCatalog'
 import StatusToast from '@/components/StatusToast'
 
-const LOADING_MESSAGES = [
-  'PROCESANDO PAGO...',
-  'CONECTANDO CON EL SERVIDOR...',
-  'INYECTANDO DIAMANTES...',
-  'VERIFICANDO ENTREGA...',
-  'POR FAVOR, NO CIERRES LA VENTANA...',
-]
+interface PackageItem {
+  code: string
+  name: string
+  price: number
+  section?: string
+  inStock?: boolean
+  availableStock?: number | null
+  stockByRegion?: Record<string, { available_stock: number; in_stock: boolean } | null> | null
+  confirmations?: Array<{
+    key: string
+    required: boolean
+    title: Record<string, string>
+    steps: Record<string, string[]>
+    label: Record<string, string>
+  }> | null
+}
+
+interface TargetField {
+  key: string
+  label: string
+  type: 'text' | 'select'
+  format?: string
+  min_length?: number
+  max_length?: number
+  options?: Array<{ value: string; label: string } | string>
+}
 
 export default function GamePage() {
   const params = useParams()
   const router = useRouter()
   const slug = params.slug as string
 
-  const [packages, setPackages] = useState<any[]>([])
+  const [packages, setPackages] = useState<PackageItem[]>([])
   const [loadingPackages, setLoadingPackages] = useState(true)
   const [gameExists, setGameExists] = useState(true)
   const [userBalance, setUserBalance] = useState<number | null>(null)
   const [checkoutLoading, setCheckoutLoading] = useState(false)
   const [checkoutSuccess, setCheckoutSuccess] = useState(false)
-  const [loadingText, setLoadingText] = useState(LOADING_MESSAGES[0])
-  const [targetSchema, setTargetSchema] = useState<any[]>([])
+  const [targetSchema, setTargetSchema] = useState<TargetField[]>([])
   const [showValidateModal, setShowValidateModal] = useState(false)
   const [toast, setToast] = useState<{ state: 'idle' | 'loading' | 'success'; label?: string }>({
     state: 'idle',
@@ -47,21 +66,24 @@ export default function GamePage() {
   })
   const [modal, setModal] = useState<{ isOpen: boolean }>({ isOpen: false })
 
+  const successTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const validationTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+
   const { nickname, productCode, price } = useCartStore()
 
-  // Rotar mensajes solo mientras la compra está en curso
-  useEffect(() => {
-    let interval: NodeJS.Timeout
-    if (checkoutLoading && !checkoutSuccess) {
-      let currentIndex = 0
-      setLoadingText(LOADING_MESSAGES[0])
-      interval = setInterval(() => {
-        currentIndex = (currentIndex + 1) % LOADING_MESSAGES.length
-        setLoadingText(LOADING_MESSAGES[currentIndex])
-      }, 3500)
+  const clearSuccessTimer = useCallback(() => {
+    if (successTimerRef.current) {
+      clearTimeout(successTimerRef.current)
+      successTimerRef.current = null
     }
-    return () => clearInterval(interval)
-  }, [checkoutLoading, checkoutSuccess])
+  }, [])
+
+  const clearValidationTimer = useCallback(() => {
+    if (validationTimerRef.current) {
+      clearTimeout(validationTimerRef.current)
+      validationTimerRef.current = null
+    }
+  }, [])
 
   const fetchBalance = useCallback(async () => {
     const {
@@ -105,9 +127,11 @@ export default function GamePage() {
     loadAll()
     return () => {
       active = false
+      clearSuccessTimer()
+      clearValidationTimer()
       useCartStore.getState().clearCart()
     }
-  }, [slug, fetchBalance])
+  }, [slug, fetchBalance, clearSuccessTimer, clearValidationTimer])
 
   const requestCheckout = () => {
     if (userBalance === null) {
@@ -126,6 +150,7 @@ export default function GamePage() {
   }
 
   const executeCheckout = async () => {
+    clearSuccessTimer()
     setModal({ isOpen: false })
     setCheckoutLoading(true)
     setCheckoutSuccess(false)
@@ -148,25 +173,23 @@ export default function GamePage() {
 
       if (data.success) {
         playSuccessSound()
-        // 4. Transición Spinner -> Check
+        setCheckoutLoading(false)
         setCheckoutSuccess(true)
-        // 2. Actualización optimista del saldo + confirmación en segundo plano
         setUserBalance((prev) =>
           prev !== null ? Math.max(0, Number((prev - price).toFixed(2))) : prev
         )
-        // 3. Deseleccionar solo el paquete para mantener el ID validado
         useCartStore.getState().setProduct('', 0)
         fetchBalance()
 
-        setTimeout(() => {
-          setCheckoutLoading(false)
+        successTimerRef.current = setTimeout(() => {
           setCheckoutSuccess(false)
           setNotify({
             isVisible: true,
             message: data.message || '¡Recarga exitosa! Diamantes enviados.',
             type: 'success',
           })
-        }, 1600)
+          successTimerRef.current = null
+        }, 1900)
       } else {
         setCheckoutLoading(false)
         setCheckoutSuccess(false)
@@ -210,50 +233,7 @@ export default function GamePage() {
 
   return (
     <div className="w-full pb-32 bg-[#070609] selection:bg-[#ff2a1f] min-h-screen relative overflow-hidden font-sans bg-halftone">
-      {/* Modal central Spinner -> Check montado en document.body */}
-      {checkoutLoading &&
-        typeof window !== 'undefined' &&
-        createPortal(
-          <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-[#070609]/85 backdrop-blur-sm p-4 animate-in fade-in duration-200">
-            <div className="w-full max-w-sm bg-[#110f16] border-2 border-white/20 p-8 flex flex-col items-center text-center shadow-[6px_6px_0px_#ff2a1f] relative">
-              <div
-                className={`absolute top-0 right-0 w-3 h-3 transition-colors duration-300 ${
-                  checkoutSuccess ? 'bg-[#00e5ff]' : 'bg-primary'
-                }`}
-              />
-
-              <div className="relative w-16 h-16 mb-6 flex items-center justify-center">
-                {checkoutSuccess ? (
-                  <div className="w-16 h-16 rounded-full bg-[#00e5ff]/15 border-2 border-[#00e5ff] flex items-center justify-center animate-in zoom-in-75 duration-300">
-                    <Check className="w-8 h-8 text-[#00e5ff] stroke-[3]" />
-                  </div>
-                ) : (
-                  <Loader2 className="w-12 h-12 text-primary animate-spin" />
-                )}
-              </div>
-
-              <h2 className="text-xl font-black text-white uppercase tracking-wide mb-2">
-                {checkoutSuccess ? '¡Recarga Exitosa!' : loadingText}
-              </h2>
-
-              <p className="text-xs text-zinc-400 font-medium leading-relaxed mb-6">
-                {checkoutSuccess
-                  ? 'Tu pedido fue procesado correctamente.'
-                  : 'No cierres ni recargues esta ventana mientras completamos tu orden.'}
-              </p>
-
-              <div className="w-full pt-4 border-t border-white/10 flex items-center justify-center gap-2 text-[10px] font-black uppercase tracking-[0.18em] text-zinc-400">
-                <ShieldCheck
-                  className={`w-3.5 h-3.5 shrink-0 ${
-                    checkoutSuccess ? 'text-[#00e5ff]' : 'text-primary'
-                  }`}
-                />
-                <span>{checkoutSuccess ? 'Transacción verificada' : 'Conexión segura'}</span>
-              </div>
-            </div>
-          </div>,
-          document.body
-        )}
+      <PurchaseSuccessCheck visible={checkoutSuccess} />
 
       <Notification
         isVisible={notify.isVisible}
@@ -338,11 +318,13 @@ export default function GamePage() {
                 slug={slug}
                 targetSchema={targetSchema}
                 onValidated={() => {
+                  clearValidationTimer()
                   playSuccessSound()
                   setToast({ state: 'success', label: 'Cuenta validada' })
-                  setTimeout(() => {
+                  validationTimerRef.current = setTimeout(() => {
                     setToast({ state: 'idle' })
                     setShowValidateModal(false)
+                    validationTimerRef.current = null
                   }, 900)
                 }}
               />
