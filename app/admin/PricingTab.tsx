@@ -295,7 +295,7 @@ export default function PricingTab({
                                         )}
                                       </button>
                                       <button
-                                        onClick={() => handleSavePrice(code, game.slug, product)}
+                                        onClick={() => handleSavePrice(code, game.slug)}
                                         className="bg-primary hover:bg-[#ffc42e] text-black border-2 border-black px-4 py-2 text-[10px] font-black uppercase tracking-widest cursor-pointer shadow-[3px_3px_0px_#ff2a1f] hover:translate-x-0.5 hover:translate-y-0.5 hover:shadow-[1px_1px_0px_#ff2a1f] transition-all"
                                       >
                                         Guardar

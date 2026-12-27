@@ -13,12 +13,12 @@ export async function POST(req: NextRequest) {
     }
 
     const adminEmail = process.env.ADMIN_NOTIFICATION_EMAIL
-
-    await resend.emails.send({
-      from: 'pagos@mail.imshop.games',
-      to: adminEmail,
-      subject: `IMSHOP | 💰 Nueva Recarga por Aprobar - S/ ${amount}`,
-      html: `
+    if (adminEmail) {
+      await resend.emails.send({
+        from: 'pagos@mail.imshop.games',
+        to: adminEmail,
+        subject: `IMSHOP | 💰 Nueva Recarga por Aprobar - S/ ${amount}`,
+        html: `
         <div style="font-family: Arial, sans-serif; padding: 40px 20px; background-color: #070609; color: #ffffff; max-width: 600px; margin: 0 auto; border: 1px solid #1f1a29;">
           <div style="text-align: center; margin-bottom: 30px;">
             <h1 style="color: #ffffff; margin: 0; font-size: 28px; font-weight: 900; letter-spacing: 2px;">IM<span style="color: #ff2a1f;">SHOP</span></h1>
@@ -39,7 +39,8 @@ export async function POST(req: NextRequest) {
           <a href="https://www.imshop.games/admin" style="display: inline-block; padding: 14px 28px; background-color: #00e5ff; color: #000000; text-decoration: none; font-weight: 900; text-transform: uppercase; letter-spacing: 1px; font-size: 12px;">Ir al Panel Admin</a>
         </div>
       `,
-    })
+      })
+    }
 
     return NextResponse.json({ success: true })
   } catch (error) {

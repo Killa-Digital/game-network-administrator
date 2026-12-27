@@ -264,11 +264,12 @@ export async function POST(req: NextRequest) {
     ) {
       const adminEmail = process.env.ADMIN_NOTIFICATION_EMAIL
 
-      await resend.emails.send({
-        from: 'ordenes@mail.imshop.games',
-        to: adminEmail,
-        subject: `IMSHOP | Alerta Pedido ${resolvedEventType === 'order.failed' ? 'Fallido (Reembolsado)' : 'Parcial'} - ${hexzOrder.reference_code}`,
-        html: `
+      if (adminEmail) {
+        await resend.emails.send({
+          from: 'ordenes@mail.imshop.games',
+          to: adminEmail,
+          subject: `IMSHOP | Alerta Pedido ${resolvedEventType === 'order.failed' ? 'Fallido (Reembolsado)' : 'Parcial'} - ${hexzOrder.reference_code}`,
+          html: `
           <div style="font-family: Arial, sans-serif; padding: 40px 20px; background-color: #070609; color: #ffffff; max-width: 600px; margin: 0 auto; border: 1px solid #1f1a29;">
             <h1 style="color: #ffffff; margin: 0 0 20px 0; font-size: 24px; font-weight: 900;">IM<span style="color: #ff2a1f;">SHOP</span></h1>
             <p style="color: #ffb703; font-weight: bold;">Evento: ${resolvedEventType}</p>
@@ -277,7 +278,8 @@ export async function POST(req: NextRequest) {
             <p style="color: #00e5ff; font-size: 13px;">Detalle: ${updateFields.provider_status}</p>
           </div>
         `,
-      })
+        })
+      }
     }
   } catch (mailErr) {
     console.error('[WEBHOOK] Error enviando correo Resend:', mailErr)

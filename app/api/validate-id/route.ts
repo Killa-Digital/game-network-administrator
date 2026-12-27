@@ -39,7 +39,7 @@ export async function POST(request: Request) {
     if (!resolvedProductId && slug) {
       const { data: prod } = await supabase
         .from('product_config')
-        .select('hexz_product_id')
+        .select('hexz_product_id, product_code')
         .eq('game_slug', slug)
         .eq('is_active', true)
         .eq('is_combo', false)

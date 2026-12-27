@@ -92,7 +92,7 @@ export async function getHexzCatalogItems(filters?: {
     if (cursor) params.set('cursor', cursor)
 
     const path = `/api/v1/catalog?${params.toString()}`
-    const res = await hexzRequest<{
+    const res: any = await hexzRequest<{
       items: HexzCatalogItem[]
       pagination?: { limit: number; total: number; next_cursor: string | null }
     }>('GET', path, {
@@ -112,7 +112,9 @@ export async function getHexzCatalogItems(filters?: {
     }
 
     if (!cursor) firstEtag = res.etag
-    const filtered = (res.data.items || []).filter((item) => ALLOWED_SECTIONS.has(item.section))
+    const filtered = (res.data.items || []).filter((item: any) =>
+      ALLOWED_SECTIONS.has(item.section)
+    )
     allItems.push(...filtered)
     cursor = res.data.pagination?.next_cursor ?? null
   } while (cursor)
