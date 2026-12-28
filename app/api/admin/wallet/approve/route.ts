@@ -66,7 +66,6 @@ export async function POST(req: NextRequest) {
           /\/$/,
           ''
         )
-        const logoUrl = `${siteUrl}/logo.png`
         const customerName = profile?.full_name || 'Gamer'
 
         await resend.emails.send({
@@ -87,7 +86,7 @@ export async function POST(req: NextRequest) {
                       <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:520px;background-color:#110f16;border:2px solid #2a2438;">
                         <tr>
                           <td style="padding:28px 28px 16px;text-align:center;border-bottom:2px solid #ff2a1f;">
-                            <img src="${logoUrl}" alt="IM Shop" width="130" style="display:inline-block;max-width:130px;height:auto;border:0;" />
+                            <img src="https://www.imshop.games/logo.png" alt="IM Shop" width="130" style="display:inline-block;max-width:130px;height:auto;border:0;" />
                           </td>
                         </tr>
                         <tr>
