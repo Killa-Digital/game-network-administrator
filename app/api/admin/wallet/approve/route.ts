@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import { Resend } from 'resend'
 
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
 export async function POST(req: NextRequest) {
   const supabaseAdmin = createClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -9,30 +11,65 @@ export async function POST(req: NextRequest) {
   )
 
   try {
-    const body = await req.json()
-    const { requestId, userId, amount, action } = body
-    const numericAmount = Number(amount)
+    // 1. Verificar sesión y rol de admin
+    const authHeader = req.headers.get('authorization')
+    const token = authHeader?.startsWith('Bearer ') ? authHeader.slice(7).trim() : null
 
-    if (!requestId || !userId || Number.isNaN(numericAmount) || numericAmount <= 0) {
-      return NextResponse.json({ error: 'Faltan datos' }, { status: 400 })
+    if (!token) {
+      return NextResponse.json({ error: 'No autorizado' }, { status: 401 })
     }
 
-    if (action === 'reject') {
-      await supabaseAdmin.from('wallet_requests').update({ status: 'rejected' }).eq('id', requestId)
-      return NextResponse.json({ success: true, message: 'Rechazado' })
+    const {
+      data: { user },
+      error: authError,
+    } = await supabaseAdmin.auth.getUser(token)
+
+    if (authError || !user) {
+      return NextResponse.json({ error: 'Sesión inválida' }, { status: 401 })
     }
 
-    const { data: request, error: reqError } = await supabaseAdmin
-      .from('wallet_requests')
-      .select('status')
-      .eq('id', requestId)
+    const { data: adminProfile } = await supabaseAdmin
+      .from('profiles')
+      .select('role')
+      .eq('id', user.id)
       .single()
 
-    if (reqError || !request || request.status !== 'pending') {
+    if (adminProfile?.role !== 'admin') {
+      return NextResponse.json({ error: 'Acceso denegado' }, { status: 403 })
+    }
+
+    // 2. Validar requestId y acción
+    const { requestId, action } = await req.json()
+    if (typeof requestId !== 'string' || !UUID_REGEX.test(requestId)) {
+      return NextResponse.json({ error: 'requestId inválido' }, { status: 400 })
+    }
+
+    if (action !== 'approve' && action !== 'reject') {
+      return NextResponse.json({ error: 'Acción inválida' }, { status: 400 })
+    }
+
+    // 3. Actualización atómica: solo procede si estaba en 'pending'
+    const nextStatus = action === 'reject' ? 'rejected' : 'approved'
+    const { data: updatedRequest, error: updateReqError } = await supabaseAdmin
+      .from('wallet_requests')
+      .update({ status: nextStatus })
+      .eq('id', requestId)
+      .eq('status', 'pending')
+      .select('id, user_id, amount')
+      .maybeSingle()
+
+    if (updateReqError) throw updateReqError
+    if (!updatedRequest) {
       return NextResponse.json({ error: 'La solicitud ya fue procesada' }, { status: 400 })
     }
 
-    await supabaseAdmin.from('wallet_requests').update({ status: 'approved' }).eq('id', requestId)
+    if (action === 'reject') {
+      return NextResponse.json({ success: true, message: 'Rechazado' })
+    }
+
+    // Usar SIEMPRE user_id y amount reales de la base de datos
+    const userId = updatedRequest.user_id
+    const numericAmount = Number(updatedRequest.amount)
 
     const { data: profile } = await supabaseAdmin
       .from('profiles')
@@ -50,7 +87,7 @@ export async function POST(req: NextRequest) {
 
     if (updateError) throw updateError
 
-    // Notificación por correo al cliente (no bloquea ni revierte si falla)
+    // 4. Notificación por correo al cliente (no bloquea ni revierte si falla)
     try {
       const resendApiKey = process.env.RESEND_API_KEY
       let customerEmail = profile?.email

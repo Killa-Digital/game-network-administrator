@@ -76,9 +76,16 @@ export default function OrdersTab({
   const handleRetryHexz = async (orderId: string) => {
     setUpdatingId(orderId)
     try {
+      const {
+        data: { session },
+      } = await supabase.auth.getSession()
+
       const res = await fetch('/api/admin/orders/retry', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${session?.access_token ?? ''}`,
+        },
         body: JSON.stringify({ orderId }),
       })
       const data = await res.json()
@@ -87,6 +94,8 @@ export default function OrdersTab({
         alert('Reintento enviado correctamente a Hexz')
         fetchOrders()
       }
+    } catch {
+      alert('Error de conexión al reintentar la orden')
     } finally {
       setUpdatingId(null)
     }
@@ -253,7 +262,7 @@ export default function OrdersTab({
                 </td>
                 <td className="p-4 align-top">
                   <p className="text-xs font-black text-white mb-1">
-                    {new Date(order.created_at).toLocaleDateString()}
+                    {new Date(order.created_at).toLocaleString()}
                   </p>
                   <p className="text-[10px] text-zinc-500 font-mono">
                     ID: {order.id.split('-')[0]}

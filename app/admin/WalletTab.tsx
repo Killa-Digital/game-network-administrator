@@ -56,7 +56,7 @@ export default function WalletTab() {
   const [modal, setModal] = useState<{
     isOpen: boolean
     action: 'approve' | 'reject' | null
-    reqData: any
+    reqData: WalletRequest | null
   }>({ isOpen: false, action: null, reqData: null })
 
   const [balanceModal, setBalanceModal] = useState<{
@@ -72,8 +72,8 @@ export default function WalletTab() {
     nextStatus: 'active' | 'suspended'
   }>({ isOpen: false, user: null, nextStatus: 'suspended' })
 
-  const fetchData = async () => {
-    setLoading(true)
+  const fetchData = async (showLoader = true) => {
+    if (showLoader) setLoading(true)
 
     const [reqsRes, profilesRes] = await Promise.all([
       supabase
@@ -84,7 +84,7 @@ export default function WalletTab() {
     ])
 
     if (reqsRes.data) {
-      setRequests(reqsRes.data as any)
+      setRequests(reqsRes.data as WalletRequest[])
     }
 
     if (profilesRes.data && reqsRes.data) {
@@ -112,7 +112,52 @@ export default function WalletTab() {
   }
 
   useEffect(() => {
-    fetchData()
+    let cancelled = false
+
+    const loadInitialData = async () => {
+      const [reqsRes, profilesRes] = await Promise.all([
+        supabase
+          .from('wallet_requests')
+          .select('*, profiles(email, full_name, phone)')
+          .order('created_at', { ascending: false }),
+        supabase.from('profiles').select('*'),
+      ])
+
+      if (cancelled) return
+
+      if (reqsRes.data) {
+        setRequests(reqsRes.data as WalletRequest[])
+      }
+
+      if (profilesRes.data && reqsRes.data) {
+        const approvedReqs = reqsRes.data.filter((r) => r.status === 'approved')
+        const totals = approvedReqs.reduce(
+          (acc, req) => {
+            acc[req.user_id] = (acc[req.user_id] || 0) + req.amount
+            return acc
+          },
+          {} as Record<string, number>
+        )
+
+        const rankedUsers = profilesRes.data
+          .map((p) => ({
+            ...p,
+            status: p.status || 'active',
+            total_recharged: totals[p.id] || 0,
+          }))
+          .sort((a, b) => b.total_recharged - a.total_recharged)
+
+        setUsers(rankedUsers)
+      }
+
+      setLoading(false)
+    }
+
+    void loadInitialData()
+
+    return () => {
+      cancelled = true
+    }
   }, [])
 
   const requestAction = (req: WalletRequest, action: 'approve' | 'reject') => {
@@ -121,17 +166,24 @@ export default function WalletTab() {
 
   const executeAction = async () => {
     if (!modal.reqData || !modal.action) return
-    const { id, user_id, amount } = modal.reqData
+    const { id } = modal.reqData
     const action = modal.action
 
     setModal({ isOpen: false, action: null, reqData: null })
     setProcessingId(id)
 
     try {
+      const {
+        data: { session },
+      } = await supabase.auth.getSession()
+
       const res = await fetch('/api/admin/wallet/approve', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ requestId: id, userId: user_id, amount, action }),
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${session?.access_token ?? ''}`,
+        },
+        body: JSON.stringify({ requestId: id, action }),
       })
       const data = await res.json()
 
@@ -464,142 +516,142 @@ export default function WalletTab() {
           <div className="bg-[#110f16] border-2 border-white/20 overflow-x-auto shadow-[6px_6px_0px_#1f1a29] custom-scrollbar">
             <table className="w-full text-left border-collapse min-w-[980px]">
               <thead>
-              <tr className="bg-[#0a080d] border-b-2 border-[#00e5ff]">
-                <th className="p-4 text-[10px] font-black uppercase tracking-[0.2em] text-zinc-400 w-16 text-center">
-                  Rango
-                </th>
-                <th className="p-4 text-[10px] font-black uppercase tracking-[0.2em] text-zinc-400">
-                  Cliente / Email
-                </th>
-                <th className="p-4 text-[10px] font-black uppercase tracking-[0.2em] text-zinc-400">
-                  Telefono
-                </th>
-                <th className="p-4 text-[10px] font-black uppercase tracking-[0.2em] text-zinc-400 text-right">
-                  Saldo Actual
-                </th>
-                <th className="p-4 text-[10px] font-black uppercase tracking-[0.2em] text-[#00e5ff] text-right">
-                  Total Histórico
-                </th>
-                <th className="p-4 text-[10px] font-black uppercase tracking-[0.2em] text-zinc-400 text-center">
-                  Acción
-                </th>
-              </tr>
+                <tr className="bg-[#0a080d] border-b-2 border-[#00e5ff]">
+                  <th className="p-4 text-[10px] font-black uppercase tracking-[0.2em] text-zinc-400 w-16 text-center">
+                    Rango
+                  </th>
+                  <th className="p-4 text-[10px] font-black uppercase tracking-[0.2em] text-zinc-400">
+                    Cliente / Email
+                  </th>
+                  <th className="p-4 text-[10px] font-black uppercase tracking-[0.2em] text-zinc-400">
+                    Telefono
+                  </th>
+                  <th className="p-4 text-[10px] font-black uppercase tracking-[0.2em] text-zinc-400 text-right">
+                    Saldo Actual
+                  </th>
+                  <th className="p-4 text-[10px] font-black uppercase tracking-[0.2em] text-[#00e5ff] text-right">
+                    Total Histórico
+                  </th>
+                  <th className="p-4 text-[10px] font-black uppercase tracking-[0.2em] text-zinc-400 text-center">
+                    Acción
+                  </th>
+                </tr>
               </thead>
               <tbody className="divide-y divide-white/10">
-              {filteredUsers.length === 0 ? (
-                <tr>
-                  <td
-                    colSpan={6}
-                    className="p-8 text-center text-zinc-500 text-xs font-black uppercase tracking-widest"
-                  >
-                    No se encontraron clientes.
-                  </td>
-                </tr>
-              ) : (
-                filteredUsers.map((user) => {
-                  const isSuspended = user.status === 'suspended'
-                  return (
-                    <tr key={user.id} className="hover:bg-white/[0.03] transition-colors">
-                      <td className="p-4 align-middle text-center">
-                        {user.rankIndex === 0 ? (
-                          <Trophy className="w-6 h-6 text-[#ffd700] mx-auto" />
-                        ) : user.rankIndex === 1 ? (
-                          <Trophy className="w-5 h-5 text-[#c0c0c0] mx-auto" />
-                        ) : user.rankIndex === 2 ? (
-                          <Trophy className="w-4 h-4 text-[#cd7f32] mx-auto" />
-                        ) : (
-                          <span className="text-zinc-500 font-mono text-sm">
+                {filteredUsers.length === 0 ? (
+                  <tr>
+                    <td
+                      colSpan={6}
+                      className="p-8 text-center text-zinc-500 text-xs font-black uppercase tracking-widest"
+                    >
+                      No se encontraron clientes.
+                    </td>
+                  </tr>
+                ) : (
+                  filteredUsers.map((user) => {
+                    const isSuspended = user.status === 'suspended'
+                    return (
+                      <tr key={user.id} className="hover:bg-white/[0.03] transition-colors">
+                        <td className="p-4 align-middle text-center">
+                          {user.rankIndex === 0 ? (
+                            <Trophy className="w-6 h-6 text-[#ffd700] mx-auto" />
+                          ) : user.rankIndex === 1 ? (
+                            <Trophy className="w-5 h-5 text-[#c0c0c0] mx-auto" />
+                          ) : user.rankIndex === 2 ? (
+                            <Trophy className="w-4 h-4 text-[#cd7f32] mx-auto" />
+                          ) : (
+                            <span className="text-zinc-500 font-mono text-sm">
                               #{user.rankIndex + 1}
                             </span>
-                        )}
-                      </td>
-                      <td className="p-4 align-middle">
-                        <div className="flex items-center gap-2">
-                          <p className="text-sm font-bold text-white">
-                            {user.full_name || 'Sin Nombre'}
-                          </p>
-                          {isSuspended ? (
-                            <span className="text-[#ff2a1f] bg-[#ff2a1f]/10 border border-[#ff2a1f]/40 px-1.5 py-0.5 text-[9px] font-black uppercase tracking-widest">
+                          )}
+                        </td>
+                        <td className="p-4 align-middle">
+                          <div className="flex items-center gap-2">
+                            <p className="text-sm font-bold text-white">
+                              {user.full_name || 'Sin Nombre'}
+                            </p>
+                            {isSuspended ? (
+                              <span className="text-[#ff2a1f] bg-[#ff2a1f]/10 border border-[#ff2a1f]/40 px-1.5 py-0.5 text-[9px] font-black uppercase tracking-widest">
                                 Suspendido
                               </span>
-                          ) : (
-                            <span className="text-[#00e5ff] bg-[#00e5ff]/10 border border-[#00e5ff]/40 px-1.5 py-0.5 text-[9px] font-black uppercase tracking-widest">
+                            ) : (
+                              <span className="text-[#00e5ff] bg-[#00e5ff]/10 border border-[#00e5ff]/40 px-1.5 py-0.5 text-[9px] font-black uppercase tracking-widest">
                                 Activo
                               </span>
-                          )}
-                        </div>
-                        <p className="text-xs text-zinc-400 font-mono">{user.email}</p>
-                      </td>
-                      <td className="p-4 align-middle">
-                        <p className="text-sm font-bold text-white">
-                          {user.phone || 'Sin Telefono'}
-                        </p>
-                      </td>
-                      <td className="p-4 align-middle text-right text-lg font-black text-white font-mono">
-                        S/ {(user.balance || 0).toFixed(2)}
-                      </td>
-                      <td className="p-4 align-middle text-right text-lg font-black text-[#00e5ff] font-mono">
-                        S/ {user.total_recharged.toFixed(2)}
-                      </td>
-                      <td className="p-4 align-middle text-center">
-                        <div className="flex items-center justify-center gap-2">
-                          <button
-                            onClick={() =>
-                              setBalanceModal({
-                                isOpen: true,
-                                mode: 'reward',
-                                user,
-                                amountValue: '',
-                              })
-                            }
-                            className="px-3 py-2 bg-[#00e5ff]/10 border border-[#00e5ff]/40 hover:bg-[#00e5ff] text-[#00e5ff] hover:text-black transition-all text-[10px] font-black uppercase tracking-widest flex items-center gap-1.5 cursor-pointer"
-                          >
-                            <Trophy className="w-3 h-3" /> Premiar
-                          </button>
-                          <button
-                            onClick={() =>
-                              setBalanceModal({
-                                isOpen: true,
-                                mode: 'edit',
-                                user,
-                                amountValue: user.balance ?? 0,
-                              })
-                            }
-                            className="px-3 py-2 bg-white/5 border border-white/10 hover:bg-white/10 hover:border-primary text-zinc-300 hover:text-white transition-all text-[10px] font-black uppercase tracking-widest flex items-center gap-1.5 cursor-pointer"
-                          >
-                            <Edit2 className="w-3 h-3" /> Editar Saldo
-                          </button>
-                          <button
-                            onClick={() =>
-                              setStatusModal({
-                                isOpen: true,
-                                user,
-                                nextStatus: isSuspended ? 'active' : 'suspended',
-                              })
-                            }
-                            disabled={processingId === user.id}
-                            className={`px-3 py-2 border transition-all text-[10px] font-black uppercase tracking-widest flex items-center gap-1.5 cursor-pointer disabled:opacity-50 ${
-                              isSuspended
-                                ? 'bg-[#00e5ff]/10 border-[#00e5ff]/40 hover:bg-[#00e5ff] text-[#00e5ff] hover:text-black'
-                                : 'bg-[#ff2a1f]/10 border-[#ff2a1f]/40 hover:bg-[#ff2a1f] text-[#ff2a1f] hover:text-white'
-                            }`}
-                          >
-                            {isSuspended ? (
-                              <>
-                                <CheckCircle2 className="w-3 h-3" /> Activar
-                              </>
-                            ) : (
-                              <>
-                                <Ban className="w-3 h-3" /> Suspender
-                              </>
                             )}
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  )
-                })
-              )}
+                          </div>
+                          <p className="text-xs text-zinc-400 font-mono">{user.email}</p>
+                        </td>
+                        <td className="p-4 align-middle">
+                          <p className="text-sm font-bold text-white">
+                            {user.phone || 'Sin Telefono'}
+                          </p>
+                        </td>
+                        <td className="p-4 align-middle text-right text-lg font-black text-white font-mono">
+                          S/ {(user.balance || 0).toFixed(2)}
+                        </td>
+                        <td className="p-4 align-middle text-right text-lg font-black text-[#00e5ff] font-mono">
+                          S/ {user.total_recharged.toFixed(2)}
+                        </td>
+                        <td className="p-4 align-middle text-center">
+                          <div className="flex items-center justify-center gap-2">
+                            <button
+                              onClick={() =>
+                                setBalanceModal({
+                                  isOpen: true,
+                                  mode: 'reward',
+                                  user,
+                                  amountValue: '',
+                                })
+                              }
+                              className="px-3 py-2 bg-[#00e5ff]/10 border border-[#00e5ff]/40 hover:bg-[#00e5ff] text-[#00e5ff] hover:text-black transition-all text-[10px] font-black uppercase tracking-widest flex items-center gap-1.5 cursor-pointer"
+                            >
+                              <Trophy className="w-3 h-3" /> Premiar
+                            </button>
+                            <button
+                              onClick={() =>
+                                setBalanceModal({
+                                  isOpen: true,
+                                  mode: 'edit',
+                                  user,
+                                  amountValue: user.balance ?? 0,
+                                })
+                              }
+                              className="px-3 py-2 bg-white/5 border border-white/10 hover:bg-white/10 hover:border-primary text-zinc-300 hover:text-white transition-all text-[10px] font-black uppercase tracking-widest flex items-center gap-1.5 cursor-pointer"
+                            >
+                              <Edit2 className="w-3 h-3" /> Editar Saldo
+                            </button>
+                            <button
+                              onClick={() =>
+                                setStatusModal({
+                                  isOpen: true,
+                                  user,
+                                  nextStatus: isSuspended ? 'active' : 'suspended',
+                                })
+                              }
+                              disabled={processingId === user.id}
+                              className={`px-3 py-2 border transition-all text-[10px] font-black uppercase tracking-widest flex items-center gap-1.5 cursor-pointer disabled:opacity-50 ${
+                                isSuspended
+                                  ? 'bg-[#00e5ff]/10 border-[#00e5ff]/40 hover:bg-[#00e5ff] text-[#00e5ff] hover:text-black'
+                                  : 'bg-[#ff2a1f]/10 border-[#ff2a1f]/40 hover:bg-[#ff2a1f] text-[#ff2a1f] hover:text-white'
+                              }`}
+                            >
+                              {isSuspended ? (
+                                <>
+                                  <CheckCircle2 className="w-3 h-3" /> Activar
+                                </>
+                              ) : (
+                                <>
+                                  <Ban className="w-3 h-3" /> Suspender
+                                </>
+                              )}
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    )
+                  })
+                )}
               </tbody>
             </table>
           </div>
@@ -608,70 +660,70 @@ export default function WalletTab() {
         <div className="bg-[#110f16] border-2 border-white/20 overflow-x-auto shadow-[6px_6px_0px_#1f1a29] custom-scrollbar">
           <table className="w-full text-left border-collapse min-w-[800px]">
             <thead>
-            <tr className="bg-[#0a080d] border-b-2 border-primary">
-              <th className="p-4 text-[10px] font-black uppercase tracking-[0.2em] text-zinc-400">
-                Estado
-              </th>
-              <th className="p-4 text-[10px] font-black uppercase tracking-[0.2em] text-zinc-400">
-                Fecha
-              </th>
-              <th className="p-4 text-[10px] font-black uppercase tracking-[0.2em] text-zinc-400">
-                Cliente (Email)
-              </th>
-              <th className="p-4 text-[10px] font-black uppercase tracking-[0.2em] text-zinc-400 text-right">
-                Monto
-              </th>
-              <th className="p-4 text-[10px] font-black uppercase tracking-[0.2em] text-zinc-400 text-center">
-                Comprobante
-              </th>
-            </tr>
+              <tr className="bg-[#0a080d] border-b-2 border-primary">
+                <th className="p-4 text-[10px] font-black uppercase tracking-[0.2em] text-zinc-400">
+                  Estado
+                </th>
+                <th className="p-4 text-[10px] font-black uppercase tracking-[0.2em] text-zinc-400">
+                  Fecha
+                </th>
+                <th className="p-4 text-[10px] font-black uppercase tracking-[0.2em] text-zinc-400">
+                  Cliente (Email)
+                </th>
+                <th className="p-4 text-[10px] font-black uppercase tracking-[0.2em] text-zinc-400 text-right">
+                  Monto
+                </th>
+                <th className="p-4 text-[10px] font-black uppercase tracking-[0.2em] text-zinc-400 text-center">
+                  Comprobante
+                </th>
+              </tr>
             </thead>
             <tbody className="divide-y divide-white/10">
-            {historyRequests.length === 0 ? (
-              <tr>
-                <td
-                  colSpan={5}
-                  className="p-8 text-center text-zinc-500 text-xs font-black uppercase tracking-widest"
-                >
-                  Aún no hay registros.
-                </td>
-              </tr>
-            ) : (
-              historyRequests.map((req) => (
-                <tr key={req.id} className="hover:bg-white/[0.03] transition-colors">
-                  <td className="p-4 align-middle">
-                    {req.status === 'approved' ? (
-                      <span className="text-[#00e5ff] bg-[#00e5ff]/10 border border-[#00e5ff]/40 px-2 py-1 text-[10px] font-black uppercase tracking-widest">
-                          <Check className="w-3 h-3 inline mr-1" /> Aprobado
-                        </span>
-                    ) : (
-                      <span className="text-[#ff2a1f] bg-[#ff2a1f]/10 border border-[#ff2a1f]/40 px-2 py-1 text-[10px] font-black uppercase tracking-widest">
-                          <X className="w-3 h-3 inline mr-1" /> Rechazado
-                        </span>
-                    )}
-                  </td>
-                  <td className="p-4 align-middle text-xs font-mono text-zinc-300">
-                    {new Date(req.created_at).toLocaleString()}
-                  </td>
-                  <td className="p-4 align-middle text-sm font-bold text-white">
-                    {req.profiles?.email || 'Desconocido'}
-                  </td>
-                  <td className="p-4 align-middle text-right text-lg font-black text-primary font-mono">
-                    S/ {req.amount.toFixed(2)}
-                  </td>
-                  <td className="p-4 align-middle text-center">
-                    <a
-                      href={req.receipt_url}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="inline-block p-2 bg-white/5 hover:bg-white/10 border border-white/10 transition-colors text-zinc-400 hover:text-white"
-                    >
-                      <ImageIcon className="w-4 h-4" />
-                    </a>
+              {historyRequests.length === 0 ? (
+                <tr>
+                  <td
+                    colSpan={5}
+                    className="p-8 text-center text-zinc-500 text-xs font-black uppercase tracking-widest"
+                  >
+                    Aún no hay registros.
                   </td>
                 </tr>
-              ))
-            )}
+              ) : (
+                historyRequests.map((req) => (
+                  <tr key={req.id} className="hover:bg-white/[0.03] transition-colors">
+                    <td className="p-4 align-middle">
+                      {req.status === 'approved' ? (
+                        <span className="text-[#00e5ff] bg-[#00e5ff]/10 border border-[#00e5ff]/40 px-2 py-1 text-[10px] font-black uppercase tracking-widest">
+                          <Check className="w-3 h-3 inline mr-1" /> Aprobado
+                        </span>
+                      ) : (
+                        <span className="text-[#ff2a1f] bg-[#ff2a1f]/10 border border-[#ff2a1f]/40 px-2 py-1 text-[10px] font-black uppercase tracking-widest">
+                          <X className="w-3 h-3 inline mr-1" /> Rechazado
+                        </span>
+                      )}
+                    </td>
+                    <td className="p-4 align-middle text-xs font-mono text-zinc-300">
+                      {new Date(req.created_at).toLocaleString()}
+                    </td>
+                    <td className="p-4 align-middle text-sm font-bold text-white">
+                      {req.profiles?.email || 'Desconocido'}
+                    </td>
+                    <td className="p-4 align-middle text-right text-lg font-black text-primary font-mono">
+                      S/ {req.amount.toFixed(2)}
+                    </td>
+                    <td className="p-4 align-middle text-center">
+                      <a
+                        href={req.receipt_url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-block p-2 bg-white/5 hover:bg-white/10 border border-white/10 transition-colors text-zinc-400 hover:text-white"
+                      >
+                        <ImageIcon className="w-4 h-4" />
+                      </a>
+                    </td>
+                  </tr>
+                ))
+              )}
             </tbody>
           </table>
         </div>
